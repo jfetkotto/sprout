@@ -48,7 +48,7 @@ func press(s string) tea.KeyPressMsg {
 }
 
 // keys types a sequence of keys; each key is one rune, or a name in angle
-// brackets such as <enter> or <ctrl+d>.
+// brackets such as <enter> or <ctrl+d>. As in vim, <lt> is a literal "<".
 func keys(m *Model, seq string) tea.Cmd {
 	var cmd tea.Cmd
 	for seq != "" {
@@ -57,6 +57,9 @@ func keys(m *Model, seq string) tea.Cmd {
 			end := strings.IndexByte(seq, '>')
 			k = seq[1:end]
 			seq = seq[end+1:]
+			if k == "lt" {
+				k = "<"
+			}
 		} else {
 			seq = seq[len(k):]
 		}
@@ -359,5 +362,104 @@ func TestLoadingViewCentred(t *testing.T) {
 	right := len(text) - len(strings.TrimRight(text, " "))
 	if left < 1 || left-right > 1 || right-left > 1 {
 		t.Errorf("text not centred: %d spaces left, %d right: %q", left, right, text)
+	}
+}
+
+func TestResizeKeys(t *testing.T) {
+	m := newModel(t) // 100 wide: the detail pane starts at 40
+	_, d := m.panes()
+	if d != 40 {
+		t.Fatalf("default detail width %d, want 40", d)
+	}
+	keys(m, "<ctrl+w>>")
+	if _, got := m.panes(); got != 39 {
+		t.Errorf("ctrl-w >: detail %d, want 39", got)
+	}
+	keys(m, "10<ctrl+w><lt>")
+	if _, got := m.panes(); got != 49 {
+		t.Errorf("10 ctrl-w <: detail %d, want 49", got)
+	}
+	keys(m, "99<ctrl+w><lt>")
+	if tr, got := m.panes(); tr != minPane || got != 100-1-minPane {
+		t.Errorf("ctrl-w < past the limit: tree %d, detail %d", tr, got)
+	}
+	keys(m, "<ctrl+w>=")
+	if _, got := m.panes(); got != 40 {
+		t.Errorf("ctrl-w =: detail %d, want the default 40", got)
+	}
+	// The chord does not move the cursor or leave a pending key.
+	at(t, m, "top")
+	if m.pending != "" {
+		t.Errorf("pending %q after the chord", m.pending)
+	}
+}
+
+func TestDragDivider(t *testing.T) {
+	m := newModel(t)
+	treeW, _ := m.panes() // 59
+	m.Update(tea.MouseClickMsg{X: treeW, Y: 3, Button: tea.MouseLeft})
+	if !m.dragging {
+		t.Fatal("a click on the divider should start a drag")
+	}
+	m.Update(tea.MouseMotionMsg{X: 40, Y: 3, Button: tea.MouseLeft})
+	if tr, d := m.panes(); tr != 40 || d != 59 {
+		t.Errorf("after drag to 40: tree %d, detail %d", tr, d)
+	}
+	m.Update(tea.MouseMotionMsg{X: 2, Y: 3, Button: tea.MouseLeft})
+	if tr, _ := m.panes(); tr != minPane {
+		t.Errorf("dragged past the left limit: tree %d, want %d", tr, minPane)
+	}
+	m.Update(tea.MouseReleaseMsg{X: 2, Y: 3, Button: tea.MouseLeft})
+	if m.dragging {
+		t.Error("release should end the drag")
+	}
+	// Motion without a drag changes nothing.
+	m.Update(tea.MouseMotionMsg{X: 70, Y: 3})
+	if tr, _ := m.panes(); tr != minPane {
+		t.Errorf("motion without a drag resized: tree %d", tr)
+	}
+	if lines := strings.Split(m.View().Content, "\n"); ansi.StringWidth(lines[0]) != 100 {
+		t.Errorf("row is %d wide after resizing, want 100", ansi.StringWidth(lines[0]))
+	}
+}
+
+func TestClickAndWheel(t *testing.T) {
+	m := newModel(t)
+	m.Update(tea.MouseClickMsg{X: 5, Y: 2, Button: tea.MouseLeft})
+	at(t, m, "top.g[1]")
+	m.Update(tea.MouseClickMsg{X: 5, Y: 15, Button: tea.MouseLeft}) // below the last row
+	at(t, m, "top.g[1]")
+	m.Update(tea.MouseClickMsg{X: 80, Y: 0, Button: tea.MouseLeft}) // in the detail pane
+	at(t, m, "top.g[1]")
+
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 5})
+	keys(m, "zRgg")
+	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
+	if m.offset != 3 {
+		t.Errorf("wheel down: offset %d, want 3", m.offset)
+	}
+	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
+	if m.offset != 0 {
+		t.Errorf("wheel up: offset %d, want 0", m.offset)
+	}
+}
+
+func TestMouseModeOnlyWhenLoaded(t *testing.T) {
+	loading := New(design.Options{}, config.Default())
+	if loading.View().MouseMode != tea.MouseModeNone {
+		t.Error("the mouse should not be captured while loading")
+	}
+	if newModel(t).View().MouseMode != tea.MouseModeCellMotion {
+		t.Error("the browser should capture the mouse")
+	}
+}
+
+func TestConfiguredDetailWidth(t *testing.T) {
+	cfg := config.Default()
+	cfg.Layout.DetailWidth = 30
+	m := New(design.Options{}, cfg)
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
+	if tr, d := m.panes(); tr != 69 || d != 30 {
+		t.Errorf("tree %d, detail %d, want 69 and 30", tr, d)
 	}
 }
