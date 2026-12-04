@@ -52,12 +52,12 @@ type Model struct {
 
 	width, height int
 
-	// detailW is the detail pane's width as the user set it; 0 sizes it from
+	// infoW is the info pane's width as the user set it; 0 sizes it from
 	// the terminal. dragging is true while the divider is held with the mouse.
-	detailW  int
+	infoW    int
 	dragging bool
-	// hideDetail is set when the user has hidden the detail pane with i.
-	hideDetail bool
+	// hideInfo is set when the user has hidden the info pane with i.
+	hideInfo bool
 
 	// Key state: a count typed before a command ("5j"), and the first key
 	// of a two-key command ("g", "z") with the count that preceded it.
@@ -80,12 +80,12 @@ type Model struct {
 // New returns a browser that will load the design described by opts.
 func New(opts design.Options, cfg config.Config) *Model {
 	return &Model{
-		opts:       opts,
-		st:         newStyles(cfg.Theme),
-		loading:    true,
-		searchDir:  1,
-		detailW:    cfg.Layout.DetailWidth,
-		hideDetail: !cfg.Layout.ShowDetail,
+		opts:      opts,
+		st:        newStyles(cfg.Theme),
+		loading:   true,
+		searchDir: 1,
+		infoW:     cfg.Layout.InfoWidth,
+		hideInfo:  !cfg.Layout.ShowInfo,
 	}
 }
 

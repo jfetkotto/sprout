@@ -98,8 +98,8 @@ theme:
   warning: "#fab387"      # warning count
 
 layout:
-  detail_width: 0         # starting width of the info pane; 0 sizes it from the terminal
-  show_detail: true       # false starts with the info pane hidden (i shows it)
+  info_width: 0           # starting width of the info pane; 0 sizes it from the terminal
+  show_info: true         # false starts with the info pane hidden (i shows it)
 ```
 
 A colour is `#rrggbb`, `#rgb` or an ANSI colour number (`0` to `255`). An

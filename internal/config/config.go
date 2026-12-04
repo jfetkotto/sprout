@@ -35,13 +35,13 @@ type Theme struct {
 
 // Layout sizes the panes.
 type Layout struct {
-	// DetailWidth is the starting width of the right-hand detail pane in
+	// InfoWidth is the starting width of the right-hand info pane in
 	// columns; 0 sizes it from the terminal width. It can be changed while
 	// browsing, by dragging the divider or with ctrl-w < and >.
-	DetailWidth int `yaml:"detail_width"`
-	// ShowDetail says whether the detail (info) pane is shown at start; i
+	InfoWidth int `yaml:"info_width"`
+	// ShowInfo says whether the info pane is shown at start; i
 	// shows and hides it while browsing.
-	ShowDetail bool `yaml:"show_detail"`
+	ShowInfo bool `yaml:"show_info"`
 }
 
 // Config is the whole configuration file.
@@ -68,7 +68,7 @@ func Default() Config {
 		Label:      "#7f849c",
 		Error:      "#f38ba8",
 		Warning:    "#fab387",
-	}, Layout: Layout{ShowDetail: true}}
+	}, Layout: Layout{ShowInfo: true}}
 }
 
 // DefaultPath is $XDG_CONFIG_HOME/sprout/config.yaml, or
@@ -104,8 +104,8 @@ func Load(path string, required bool) (Config, error) {
 	if err := dec.Decode(&cfg); err != nil && !errors.Is(err, io.EOF) {
 		return Default(), fmt.Errorf("%s: %w", path, err)
 	}
-	if cfg.Layout.DetailWidth < 0 {
-		return Default(), fmt.Errorf("%s: layout.detail_width: %d is negative (0 sizes the pane automatically)", path, cfg.Layout.DetailWidth)
+	if cfg.Layout.InfoWidth < 0 {
+		return Default(), fmt.Errorf("%s: layout.info_width: %d is negative (0 sizes the pane automatically)", path, cfg.Layout.InfoWidth)
 	}
 	if err := cfg.Theme.validate(); err != nil {
 		return Default(), fmt.Errorf("%s: %w", path, err)
