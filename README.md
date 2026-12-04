@@ -149,6 +149,10 @@ go run . -f ../minisoc/filelists/soc.f --top soc_top    # small hand-written SoC
 go run . -f ../demosoc/filelists/soc.f --top soc_top    # 69,000-instance stress test
 ```
 
+`--grow`, left out of `sprout -h`, keeps the loading screen up until its tree
+has finished growing (then a second more), however quickly the design loads:
+for watching or working on the animation with a small design such as minisoc.
+
 ## Licence
 
 BSD 3-Clause. See [LICENSE](LICENSE).
