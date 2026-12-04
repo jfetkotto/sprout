@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -659,5 +660,109 @@ func TestRegistersInInfoPane(t *testing.T) {
 		if !strings.Contains(all, want) {
 			t.Errorf("pane lacks %q:\n%s", want, all)
 		}
+	}
+}
+
+// regsModel shows the register test design in a short terminal, with the
+// cursor on u_wide, whose info is taller than the pane.
+func regsModel(t *testing.T) *Model {
+	t.Helper()
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{filepath.Join("..", "hier", "testdata", "regs.sv")},
+		Tops:  []string{"regs_top"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New(design.Options{}, config.Default())
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 9}) // 8 rows above the status line
+	m.Update(loadedMsg{res: res, tree: hier.Build(res.Design)})
+	keys(m, "j")
+	at(t, m, "regs_top.u_wide")
+	return m
+}
+
+// pane returns the info pane's rows as plain text.
+func pane(m *Model) []string {
+	treeW, _ := m.panes()
+	lines := screen(m)
+	lines = lines[:len(lines)-1] // the status line
+	for i, l := range lines {
+		lines[i] = strings.TrimSpace(ansi.Cut(l, treeW+2, m.width))
+	}
+	return lines
+}
+
+func TestScrollInfoPane(t *testing.T) {
+	m := regsModel(t)
+	total := len(m.infoLines(func() int { _, w := m.panes(); return w - 1 }()))
+	h := m.treeHeight()
+	p := pane(m)
+	if p[0] != "u_wide" || !strings.HasPrefix(p[h-1], "↓") {
+		t.Fatalf("top of the pane:\n%s", strings.Join(p, "\n"))
+	}
+	if want := fmt.Sprintf("↓ %d more (J)", total-h+1); p[h-1] != want {
+		t.Errorf("bottom marker %q, want %q", p[h-1], want)
+	}
+
+	keys(m, "J")
+	if p := pane(m); p[0] != "↑ 2 more (K)" {
+		t.Errorf("after J the first row is %q", p[0])
+	}
+	keys(m, "99J") // to the end: the last register shows, no bottom marker
+	p = pane(m)
+	if m.infoOffset != total-h || !strings.HasPrefix(p[h-1], "cnt") {
+		t.Errorf("at the end (offset %d of %d):\n%s", m.infoOffset, total-h, strings.Join(p, "\n"))
+	}
+	keys(m, "3K")
+	if m.infoOffset != total-h-3 {
+		t.Errorf("3K: offset %d, want %d", m.infoOffset, total-h-3)
+	}
+	// The cursor is not moved by scrolling the pane.
+	at(t, m, "regs_top.u_wide")
+
+	// Another node starts at the top.
+	keys(m, "J")
+	keys(m, "k")
+	if m.infoOffset != 0 {
+		t.Errorf("after moving: offset %d, want 0", m.infoOffset)
+	}
+	keys(m, "jJ") // u_wide again, scrolled
+	keys(m, "jk") // away and back with no redraw between: still the top
+	if m.infoOffset != 0 {
+		t.Errorf("after moving away and back: offset %d, want 0", m.infoOffset)
+	}
+}
+
+func TestWheelScrollsPaneUnderPointer(t *testing.T) {
+	m := regsModel(t)
+	treeW, _ := m.panes()
+	m.Update(tea.MouseWheelMsg{X: treeW + 5, Y: 2, Button: tea.MouseWheelDown})
+	if m.infoOffset != 3 {
+		t.Errorf("wheel over the info pane: offset %d, want 3", m.infoOffset)
+	}
+	m.Update(tea.MouseWheelMsg{X: 3, Y: 2, Button: tea.MouseWheelUp})
+	if m.infoOffset != 3 {
+		t.Errorf("wheel over the tree scrolled the info pane: offset %d", m.infoOffset)
+	}
+	m.Update(tea.MouseWheelMsg{X: treeW + 5, Y: 2, Button: tea.MouseWheelUp})
+	if m.infoOffset != 0 {
+		t.Errorf("wheel up over the info pane: offset %d, want 0", m.infoOffset)
+	}
+}
+
+func TestScrollInfoShortOrHidden(t *testing.T) {
+	m := newModel(t) // 20 rows: the info fits
+	keys(m, "5J")
+	if m.infoOffset != 0 {
+		t.Errorf("J scrolled info that fits: offset %d", m.infoOffset)
+	}
+	if strings.Contains(strings.Join(pane(m), "\n"), "more (") {
+		t.Error("markers shown for info that fits")
+	}
+	m = regsModel(t)
+	keys(m, "iJ")
+	if m.infoOffset != 0 {
+		t.Errorf("J scrolled a hidden pane: offset %d", m.infoOffset)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -94,7 +95,7 @@ func (m *Model) browserView() string {
 	treeW, infoW := m.panes()
 	var info []string
 	if infoW > 0 {
-		info = m.infoLines(infoW - 1)
+		info = m.infoWindow(m.infoLines(infoW-1), h)
 	}
 	sepStyle := m.st.border
 	if m.dragging {
@@ -191,6 +192,49 @@ func (m *Model) renderRow(n *hier.Node, selected bool, w int) string {
 		name = m.st.match
 	}
 	return m.st.guide.Render(g) + m.st.label.Render(mk) + name.Render(n.Name) + m.st.module.Render(mod)
+}
+
+// syncInfo starts the info pane at the top when the cursor has moved to
+// another node since it was scrolled.
+func (m *Model) syncInfo() {
+	if cur := m.current(); cur != m.infoFor {
+		m.infoFor, m.infoOffset = cur, 0
+	}
+}
+
+// scrollInfo scrolls the info pane by delta rows, within its content.
+func (m *Model) scrollInfo(delta int) {
+	_, infoW := m.panes()
+	if infoW == 0 {
+		return
+	}
+	m.syncInfo()
+	maxOff := max(len(m.infoLines(infoW-1))-m.treeHeight(), 0)
+	m.infoOffset = min(max(m.infoOffset+delta, 0), maxOff)
+}
+
+// infoWindow returns the h rows of the info pane's lines that are scrolled
+// into view. When some are out of view, the first and last rows say how many
+// lines are hidden above and below instead.
+func (m *Model) infoWindow(lines []string, h int) []string {
+	m.syncInfo()
+	if len(lines) <= h {
+		m.infoOffset = 0
+		return lines
+	}
+	m.infoOffset = min(max(m.infoOffset, 0), len(lines)-h)
+	off := m.infoOffset
+	win := slices.Clone(lines[off : off+h])
+	if h < 3 {
+		return win // no room to spare for the markers
+	}
+	if off > 0 {
+		win[0] = m.st.label.Render(fmt.Sprintf("↑ %d more (K)", off+1))
+	}
+	if below := len(lines) - off - h; below > 0 {
+		win[h-1] = m.st.label.Render(fmt.Sprintf("↓ %d more (J)", below+1))
+	}
+	return win
 }
 
 // infoLines describes the node under the cursor for the right-hand pane.
