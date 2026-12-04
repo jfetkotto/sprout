@@ -1,0 +1,329 @@
+package tui
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/jfetkotto/sprout/internal/hier"
+)
+
+var spinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+
+// View draws the screen.
+func (m *Model) View() tea.View {
+	var v tea.View
+	if m.loading {
+		v = tea.NewView(m.loadingView())
+	} else {
+		v = tea.NewView(m.browserView())
+	}
+	v.AltScreen = true
+	v.WindowTitle = "sprout"
+	if m.tree != nil && len(m.tree.Roots) > 0 {
+		v.WindowTitle = "sprout: " + m.tree.Roots[0].Name
+	}
+	return v
+}
+
+func (m *Model) loadingView() string {
+	what := "the design"
+	if len(m.opts.Tops) > 0 {
+		what = strings.Join(m.opts.Tops, ", ")
+	}
+	from := ""
+	if len(m.opts.Filelists) > 0 {
+		from = " from " + strings.Join(m.opts.Filelists, ", ")
+	}
+	line := m.st.title.Render(spinner[m.spin%len(spinner)]) + " Elaborating " + what + from + m.st.label.Render("  (q to quit)")
+	return "\n  " + line + "\n"
+}
+
+// detailMinWidth is the narrowest terminal that gets a detail pane.
+const detailMinWidth = 80
+
+func (m *Model) browserView() string {
+	if m.width == 0 {
+		return ""
+	}
+	h := m.treeHeight()
+	treeW, detailW := m.width, 0
+	if m.width >= detailMinWidth {
+		detailW = min(max(m.width*2/5, 32), 64)
+		treeW = m.width - detailW - 1
+	}
+	var detail []string
+	if detailW > 0 {
+		detail = m.detailLines(detailW - 1)
+	}
+	sep := m.st.border.Render("│")
+
+	var b strings.Builder
+	for i := range h {
+		row := m.offset + i
+		line := ""
+		if row < len(m.rows) {
+			line = m.renderRow(m.rows[row], row == m.cursor, treeW)
+		}
+		b.WriteString(fit(line, treeW))
+		if detailW > 0 {
+			d := ""
+			if i < len(detail) {
+				d = detail[i]
+			}
+			b.WriteString(sep + " " + fit(d, detailW-1))
+		}
+		b.WriteByte('\n')
+	}
+	b.WriteString(m.statusLine())
+	return b.String()
+}
+
+// fit truncates or pads a styled string to exactly w cells.
+func fit(s string, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	s = ansi.Truncate(s, w, "…")
+	if pad := w - ansi.StringWidth(s); pad > 0 {
+		s += strings.Repeat(" ", pad)
+	}
+	return s
+}
+
+// guides draws the tree lines in front of a node: a continuation bar for
+// each ancestor that has siblings after it, then the node's own connector.
+func guides(n *hier.Node) string {
+	if n.Depth == 0 {
+		return ""
+	}
+	parts := make([]string, n.Depth)
+	a := n
+	for d := n.Depth - 1; d >= 0; d-- {
+		last := a.IsLast()
+		switch {
+		case d == n.Depth-1 && last:
+			parts[d] = "└─"
+		case d == n.Depth-1:
+			parts[d] = "├─"
+		case last:
+			parts[d] = "  "
+		default:
+			parts[d] = "│ "
+		}
+		a = a.Parent
+	}
+	return strings.Join(parts, "")
+}
+
+func (m *Model) marker(n *hier.Node) string {
+	switch {
+	case len(n.Children) == 0:
+		if n.Depth == 0 {
+			return "  "
+		}
+		return "─ "
+	case m.expanded[n.Index]:
+		return "▾ "
+	default:
+		return "▸ "
+	}
+}
+
+func (m *Model) renderRow(n *hier.Node, selected bool, w int) string {
+	g, mk := guides(n), m.marker(n)
+	mod := ""
+	if n.Module != "" {
+		mod = " (" + n.Module + ")"
+	}
+	if selected {
+		return m.st.selected.Render(fit(g+mk+n.Name+mod, w))
+	}
+	name := m.st.instance
+	if n.Kind == hier.Block {
+		name = m.st.block
+	}
+	if m.isMatch[n.Index] {
+		name = m.st.match
+	}
+	return m.st.guide.Render(g) + m.st.label.Render(mk) + name.Render(n.Name) + m.st.module.Render(mod)
+}
+
+// detailLines describes the node under the cursor for the right-hand pane.
+func (m *Model) detailLines(w int) []string {
+	n := m.current()
+	if n == nil {
+		return nil
+	}
+	const labelW = 10
+	var out []string
+	kv := func(k, v string) {
+		vw := max(w-labelW, 8)
+		for i, chunk := range wrap(v, vw) {
+			label := ""
+			if i == 0 {
+				label = k
+			}
+			out = append(out, m.st.label.Render(fmt.Sprintf("%-*s", labelW, label))+chunk)
+		}
+	}
+	nameStyle := m.st.title
+	if n.Kind == hier.Block {
+		nameStyle = nameStyle.Foreground(m.st.block.GetForeground())
+	}
+	out = append(out, nameStyle.Render(n.Name), "")
+	kv("path", n.Path)
+	if n.Kind == hier.Block {
+		kv("kind", "generate block")
+	} else {
+		kv(n.DefKind, m.st.module.Render(n.Module))
+	}
+	if n.File != "" {
+		kv("instance", fmt.Sprintf("%s:%d", relPath(n.File), n.Line))
+	}
+	if n.DefFile != "" {
+		kv("defined", fmt.Sprintf("%s:%d", relPath(n.DefFile), n.DefLine))
+	}
+	kv("children", fmt.Sprint(len(n.Children)))
+	if n.Descendants != len(n.Children) {
+		kv("below", fmt.Sprint(n.Descendants))
+	}
+
+	var params, locals []hier.Param
+	for _, p := range n.Params {
+		if p.Local {
+			locals = append(locals, p)
+		} else {
+			params = append(params, p)
+		}
+	}
+	section := func(title string, ps []hier.Param) {
+		if len(ps) == 0 {
+			return
+		}
+		nameW := 0
+		for _, p := range ps {
+			nameW = max(nameW, len(p.Name))
+		}
+		out = append(out, "", m.st.label.Render(title))
+		for _, p := range ps {
+			mark := " "
+			if p.Overridden {
+				mark = m.st.match.UnsetUnderline().Render("*")
+			}
+			out = append(out, fmt.Sprintf(" %s%-*s %s", mark, nameW, p.Name, m.st.param.Render("= "+p.Value)))
+		}
+	}
+	section("parameters", params)
+	section("localparams", locals)
+	for _, p := range params {
+		if p.Overridden {
+			out = append(out, "", m.st.label.Render("* set by the instantiation"))
+			break
+		}
+	}
+	return out
+}
+
+// wrap breaks s into lines of at most w cells, preferring to break after a
+// dot or a slash so hierarchical names and file paths split between levels.
+func wrap(s string, w int) []string {
+	if ansi.StringWidth(s) <= w || strings.Contains(s, "\x1b") {
+		return []string{s}
+	}
+	var out []string
+	for len(s) > w {
+		cut := strings.LastIndexAny(s[:w], "./") + 1
+		if cut <= 0 {
+			cut = w
+		}
+		out = append(out, s[:cut])
+		s = s[cut:]
+	}
+	return append(out, s)
+}
+
+// relPath shows a path relative to the working directory when it is under
+// it, which is shorter and is what a user would type.
+func relPath(p string) string {
+	wd, err := os.Getwd()
+	if err != nil {
+		return p
+	}
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return p
+	}
+	if r, err := filepath.Rel(wd, abs); err == nil && !strings.HasPrefix(r, "..") {
+		return r
+	}
+	return p
+}
+
+func (m *Model) statusLine() string {
+	st := m.st.status
+	if m.searching {
+		prefix := "/"
+		if m.searchDir < 0 {
+			prefix = "?"
+		}
+		return st.Render(fit(prefix+m.input+"█", m.width))
+	}
+
+	var left string
+	switch {
+	case m.msg != "" && m.msgError:
+		left = m.st.statusErr.Render(" " + m.msg)
+	case m.msg != "":
+		left = st.Render(" " + m.msg)
+	case m.current() != nil:
+		left = st.Render(" " + m.current().Path)
+	}
+
+	var right []string
+	if pend := m.showCmd(); pend != "" {
+		right = append(right, st.Render(pend))
+	}
+	if m.query != "" && len(m.matches) > 0 {
+		pos := "-"
+		if p := m.matchPos(); p > 0 {
+			pos = fmt.Sprint(p)
+		}
+		right = append(right, st.Render(fmt.Sprintf("[%s/%d]", pos, len(m.matches))))
+	}
+	if m.errCount > 0 {
+		right = append(right, m.st.statusErr.Render(fmt.Sprintf("E%d", m.errCount)))
+	}
+	if m.warnings > 0 {
+		right = append(right, m.st.statusWarn.Render(fmt.Sprintf("W%d", m.warnings)))
+	}
+	right = append(right, st.Render(fmt.Sprintf("%d/%d", m.cursor+1, len(m.rows))))
+	r := strings.Join(right, st.Render("  ")) + st.Render(" ")
+
+	space := m.width - ansi.StringWidth(r)
+	left = fit(left, max(space, 0))
+	if pad := space - ansi.StringWidth(left); pad > 0 {
+		left += st.Render(strings.Repeat(" ", pad))
+	}
+	return lipgloss.NewStyle().MaxWidth(m.width).Render(left + r)
+}
+
+// showCmd is the partial command typed so far, as vim's 'showcmd' shows it.
+func (m *Model) showCmd() string {
+	s := ""
+	if m.count > 0 {
+		s = fmt.Sprint(m.count)
+	}
+	if m.pending != "" {
+		if m.pendingCount > 1 {
+			s += fmt.Sprint(m.pendingCount)
+		}
+		s += m.pending
+	}
+	return s
+}
