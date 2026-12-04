@@ -1,6 +1,6 @@
 # sprout
 
-**S**tructural **P**arser for **R**TL **O**rganization and **U**PF **T**opology.
+**S**tructural **P**arser for **R**TL **O**rganisation and **U**PF **T**opology.
 
 sprout browses the elaborated instance hierarchy of a SystemVerilog design
 in the terminal, with vim keys. It uses [svparse v2](https://github.com/jfetkotto/svparse)
@@ -108,6 +108,6 @@ go run . -f ../minisoc/filelists/soc.f --top soc_top    # small hand-written SoC
 go run . -f ../demosoc/filelists/soc.f --top soc_top    # 69,000-instance stress test
 ```
 
-## License
+## Licence
 
 BSD 3-Clause. See [LICENSE](LICENSE).
