@@ -3,6 +3,7 @@ package config
 
 import (
 	"bytes"
+	_ "embed"
 	"errors"
 	"fmt"
 	"io"
@@ -99,6 +100,12 @@ func Default() Config {
 		SkyCloud:   "#cdd6f4",
 	}, Layout: Layout{ShowInfo: true}}
 }
+
+// DefaultFile is a settings file holding every default, with comments, as
+// sprout init writes it. A test keeps it in step with Default.
+//
+//go:embed default.yaml
+var DefaultFile []byte
 
 // DefaultPath is $XDG_CONFIG_HOME/sprout/config.yaml, or
 // ~/.config/sprout/config.yaml when XDG_CONFIG_HOME is not set. The XDG
