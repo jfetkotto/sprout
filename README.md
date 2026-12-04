@@ -33,9 +33,9 @@ browser opens.
 For something livelier, set `loading.whimsical_loading: true` (below). A tree
 then grows from a seed on the loading screen: the trunk rises, branches spread
 and the canopy fills in, and if elaboration is still going once it is grown,
-its leaves rustle. Behind it the sun rises, its rays twinkling, birds flap
-across the sky and clouds drift slowly by, the higher ones smaller and
-slower, as if further off. On a narrower terminal the sun is left out, and
+its leaves rustle. Behind it the sun rises, its rays twinkling, and clouds
+drift slowly by, the higher ones smaller and slower, as if further off.
+Birds flap across the sky, some in front of the tree and some behind it. On a narrower terminal the sun is left out, and
 one too small for the tree shows the text alone. Once the design has loaded
 the scene stays up and says what was elaborated (`✓ Elaborated soc_top: 128
 instances from 40 files`); press any key but `q` and `esc` to go on to the
