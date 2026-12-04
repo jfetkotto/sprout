@@ -52,7 +52,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		m.openOrDescend()
 	case "h", "left":
 		m.closeOrAscend()
-	case "g", "z":
+	case "g", "z", "ctrl+w":
 		m.pending, m.pendingCount = s, n
 	case "G":
 		// "5G" goes to row 5, a plain G to the bottom.
@@ -142,6 +142,53 @@ func (m *Model) chord(c string, n int) {
 	case "zb":
 		m.offset = m.cursor - m.treeHeight() + 1
 		m.ensureVisible()
+	case "ctrl+w>", "ctrl+w<", "ctrl+w=":
+		// As in vim, ctrl-w > widens the current window, the tree, so it
+		// narrows the detail pane.
+		_, d := m.panes()
+		switch c[len(c)-1] {
+		case '>':
+			m.setDetailWidth(d - n)
+		case '<':
+			m.setDetailWidth(d + n)
+		case '=':
+			m.detailW = 0
+		}
+	}
+}
+
+// mouse handles the mouse: drag the divider to resize the panes, click a
+// row to select it, and scroll with the wheel.
+func (m *Model) mouse(msg tea.Msg) {
+	treeW, detailW := m.panes()
+	h := m.treeHeight()
+	switch msg := msg.(type) {
+	case tea.MouseClickMsg:
+		if msg.Button != tea.MouseLeft || msg.Y >= h {
+			return
+		}
+		// The divider is one column wide; a column either side also grabs
+		// it, as a one-cell target is hard to hit.
+		if detailW > 0 && msg.X >= treeW-1 && msg.X <= treeW+1 {
+			m.dragging = true
+			return
+		}
+		if row := m.offset + msg.Y; msg.X < treeW && row < len(m.rows) {
+			m.moveTo(row)
+		}
+	case tea.MouseMotionMsg:
+		if m.dragging {
+			m.setDetailWidth(m.width - 1 - msg.X)
+		}
+	case tea.MouseReleaseMsg:
+		m.dragging = false
+	case tea.MouseWheelMsg:
+		switch msg.Button {
+		case tea.MouseWheelUp:
+			m.scrollView(-3)
+		case tea.MouseWheelDown:
+			m.scrollView(3)
+		}
 	}
 }
 

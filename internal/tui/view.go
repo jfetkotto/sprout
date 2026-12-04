@@ -24,6 +24,11 @@ func (m *Model) View() tea.View {
 		v = tea.NewView(m.browserView())
 	}
 	v.AltScreen = true
+	if !m.loading {
+		// Cell motion reports drags (for the divider) and the wheel without
+		// flooding the program with every movement of an idle mouse.
+		v.MouseMode = tea.MouseModeCellMotion
+	}
 	v.WindowTitle = "sprout"
 	if m.tree != nil && len(m.tree.Roots) > 0 {
 		v.WindowTitle = "sprout: " + m.tree.Roots[0].Name
@@ -48,24 +53,51 @@ func (m *Model) loadingView() string {
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, ansi.Truncate(line, m.width, "…"))
 }
 
-// detailMinWidth is the narrowest terminal that gets a detail pane.
-const detailMinWidth = 80
+// detailMinWidth is the narrowest terminal that gets a detail pane, and
+// minPane the narrowest either pane can be resized to.
+const (
+	detailMinWidth = 80
+	minPane        = 20
+)
+
+// panes returns the widths of the tree and the detail pane; the divider
+// between them takes one more column. The detail pane is 0 wide on a narrow
+// terminal.
+func (m *Model) panes() (treeW, detailW int) {
+	if m.width < detailMinWidth {
+		return m.width, 0
+	}
+	d := m.detailW
+	if d == 0 {
+		d = min(max(m.width*2/5, 32), 64)
+	}
+	d = min(max(d, minPane), m.width-1-minPane)
+	return m.width - d - 1, d
+}
+
+// setDetailWidth resizes the detail pane, within the limits panes applies.
+func (m *Model) setDetailWidth(d int) {
+	if m.width >= detailMinWidth {
+		d = min(max(d, minPane), m.width-1-minPane)
+	}
+	m.detailW = max(d, minPane)
+}
 
 func (m *Model) browserView() string {
 	if m.width == 0 {
 		return ""
 	}
 	h := m.treeHeight()
-	treeW, detailW := m.width, 0
-	if m.width >= detailMinWidth {
-		detailW = min(max(m.width*2/5, 32), 64)
-		treeW = m.width - detailW - 1
-	}
+	treeW, detailW := m.panes()
 	var detail []string
 	if detailW > 0 {
 		detail = m.detailLines(detailW - 1)
 	}
-	sep := m.st.border.Render("│")
+	sepStyle := m.st.border
+	if m.dragging {
+		sepStyle = sepStyle.Foreground(m.st.selected.GetBackground())
+	}
+	sep := sepStyle.Render("│")
 
 	var b strings.Builder
 	for i := range h {
@@ -327,7 +359,11 @@ func (m *Model) showCmd() string {
 		if m.pendingCount > 1 {
 			s += fmt.Sprint(m.pendingCount)
 		}
-		s += m.pending
+		if m.pending == "ctrl+w" {
+			s += "^W"
+		} else {
+			s += m.pending
+		}
 	}
 	return s
 }

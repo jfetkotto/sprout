@@ -33,9 +33,18 @@ type Theme struct {
 	Warning    string `yaml:"warning"`
 }
 
+// Layout sizes the panes.
+type Layout struct {
+	// DetailWidth is the starting width of the right-hand detail pane in
+	// columns; 0 sizes it from the terminal width. It can be changed while
+	// browsing, by dragging the divider or with ctrl-w < and >.
+	DetailWidth int `yaml:"detail_width"`
+}
+
 // Config is the whole configuration file.
 type Config struct {
-	Theme Theme `yaml:"theme"`
+	Theme  Theme  `yaml:"theme"`
+	Layout Layout `yaml:"layout"`
 }
 
 // Default returns the built-in settings, used for anything the file leaves
@@ -91,6 +100,9 @@ func Load(path string, required bool) (Config, error) {
 	dec.KnownFields(true)
 	if err := dec.Decode(&cfg); err != nil && !errors.Is(err, io.EOF) {
 		return Default(), fmt.Errorf("%s: %w", path, err)
+	}
+	if cfg.Layout.DetailWidth < 0 {
+		return Default(), fmt.Errorf("%s: layout.detail_width: %d is negative (0 sizes the pane automatically)", path, cfg.Layout.DetailWidth)
 	}
 	if err := cfg.Theme.validate(); err != nil {
 		return Default(), fmt.Errorf("%s: %w", path, err)
