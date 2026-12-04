@@ -75,7 +75,9 @@ clocked process (`always_ff`, or `always @` with `posedge`, `negedge` or
 `edge`), with their type and size in bits for this instance's parameters, and
 their clock. Output ports driven this way are marked `port`, and memories
 count every bit. Registers inside a generate block are listed on that block's
-node. Press `i` to hide it and
+node. A heading sums them up, such as `3 registers, 24 flip-flops, all
+on clk`; when they use different clocks it says how many (`on 2 clocks`) and
+each row gives its own. Press `i` to hide it and
 give the tree the full width, and `i` again to bring it back. When it holds
 more than fits, `J` and `K` (or the wheel over it) scroll it, and its first
 and last rows say how much is out of view.

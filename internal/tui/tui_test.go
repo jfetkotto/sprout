@@ -656,7 +656,7 @@ func TestRegistersInInfoPane(t *testing.T) {
 	}
 	keys(m, "/u_wide<enter>")
 	all := strings.Join(screen(m), "\n")
-	for _, want := range []string{"registers  27 bits, clock clk", "q   logic [7:0] 8  port", "cnt logic [2:0] 3"} {
+	for _, want := range []string{"4 registers, 27 flip-flops, all on clk", "q   logic [7:0] 8  port", "cnt logic [2:0] 3"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("pane lacks %q:\n%s", want, all)
 		}
@@ -764,5 +764,26 @@ func TestScrollInfoShortOrHidden(t *testing.T) {
 	keys(m, "iJ")
 	if m.infoOffset != 0 {
 		t.Errorf("J scrolled a hidden pane: offset %d", m.infoOffset)
+	}
+}
+
+func TestRegisterHeading(t *testing.T) {
+	r := func(clock string) hier.Register { return hier.Register{Clock: clock} }
+	for _, c := range []struct {
+		regs  []hier.Register
+		flops int
+		want  string
+	}{
+		{[]hier.Register{r("clk")}, 8, "1 register, 8 flip-flops, on clk"},
+		{[]hier.Register{r("clk")}, 1, "1 register, 1 flip-flop, on clk"},
+		{[]hier.Register{r("clk"), r("clk"), r("clk")}, 24, "3 registers, 24 flip-flops, all on clk"},
+		{[]hier.Register{r("clk_a"), r("clk_b"), r("clk_a")}, 9, "3 registers, 9 flip-flops, on 2 clocks"},
+		// A clock that is not a plain name is not guessed at.
+		{[]hier.Register{r("clk"), r("")}, 2, "2 registers, 2 flip-flops"},
+		{[]hier.Register{r("")}, 4, "1 register, 4 flip-flops"},
+	} {
+		if got := registerHeading(c.regs, c.flops); got != c.want {
+			t.Errorf("registerHeading(%v, %d) = %q, want %q", c.regs, c.flops, got, c.want)
+		}
 	}
 }
