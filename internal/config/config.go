@@ -31,6 +31,11 @@ type Theme struct {
 	Label      string `yaml:"label"`
 	Error      string `yaml:"error"`
 	Warning    string `yaml:"warning"`
+	// The tree that grows on the loading screen.
+	TreeTrunk  string `yaml:"tree_trunk"`
+	TreeLeaf   string `yaml:"tree_leaf"`
+	TreeShade  string `yaml:"tree_shade"`
+	TreeGround string `yaml:"tree_ground"`
 }
 
 // Layout sizes the panes.
@@ -68,6 +73,10 @@ func Default() Config {
 		Label:      "#7f849c",
 		Error:      "#f38ba8",
 		Warning:    "#fab387",
+		TreeTrunk:  "#a87f5f",
+		TreeLeaf:   "#a6e3a1",
+		TreeShade:  "#5e9e63",
+		TreeGround: "#6c5b4b",
 	}, Layout: Layout{ShowInfo: true}}
 }
 
@@ -131,6 +140,8 @@ func (t Theme) validate() error {
 		{"match", t.Match}, {"status_fg", t.StatusFG}, {"status_bg", t.StatusBG},
 		{"border", t.Border}, {"guide", t.Guide}, {"label", t.Label},
 		{"error", t.Error}, {"warning", t.Warning},
+		{"tree_trunk", t.TreeTrunk}, {"tree_leaf", t.TreeLeaf},
+		{"tree_shade", t.TreeShade}, {"tree_ground", t.TreeGround},
 	} {
 		if !ValidColour(f.val) {
 			return fmt.Errorf("theme.%s: %q is not a colour (want #rrggbb, #rgb or 0-255)", f.key, f.val)

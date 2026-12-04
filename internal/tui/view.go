@@ -54,7 +54,12 @@ func (m *Model) loadingView() string {
 		// No window size yet: there is nothing to centre in.
 		return "\n  " + line + "\n"
 	}
-	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, ansi.Truncate(line, m.width, "…"))
+	content := ansi.Truncate(line, m.width, "…")
+	// The growing tree goes above the text when there is room for both.
+	if m.height >= treeRows+3 && m.width >= treeW+2 {
+		content = m.renderTree(m.spin) + "\n\n" + content
+	}
+	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, content)
 }
 
 // infoMinWidth is the narrowest terminal that gets a info pane, and
