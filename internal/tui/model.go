@@ -58,6 +58,9 @@ type Model struct {
 
 	width, height int
 
+	// win is the window on screen; see windows.
+	win windowID
+
 	// infoW is the info pane's width as the user set it; 0 sizes it from
 	// the terminal. dragging is true while the divider is held with the mouse.
 	infoW    int
@@ -253,8 +256,10 @@ func (m *Model) rebuild() {
 	m.ensureVisible()
 }
 
+// treeHeight is the rows a window's body has: all but the status line and
+// the window bar.
 func (m *Model) treeHeight() int {
-	return max(m.height-1, 1)
+	return max(m.height-2, 1)
 }
 
 // scrollOff is the number of rows kept visible above and below the cursor.

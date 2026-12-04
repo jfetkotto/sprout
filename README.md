@@ -72,6 +72,7 @@ Helix shows its key hints.
 | `ctrl-w >` `ctrl-w <` | widen, narrow the tree pane (`10 ctrl-w >` moves the divider ten columns) |
 | `ctrl-w =` | put the divider back where it started |
 | `esc` | clear search highlights and the message; in the prompt, cancel it. `n` and `N` still repeat the last search |
+| `gh` | go to the hierarchy window |
 | `space` | show these keys in a popup (`j` `k` scroll it; `space`, `esc` or `q` close it) |
 | `q`, `ctrl-c` | quit |
 
@@ -98,6 +99,14 @@ the heading says `multi clock` and each row gives its own. Press `i` to hide it 
 give the tree the full width, and `i` again to bring it back. When it holds
 more than fits, `J` and `K` (or the wheel over it) scroll it, and its first
 and last rows say how much is out of view.
+
+### Windows
+
+The bottom row of the screen is a bar naming sprout's windows, with the one
+on screen highlighted. Each has a key after `g` (`gh` for the hierarchy), and
+clicking its name in the bar also switches to it. The node selected is shared
+between windows. For now the hierarchy is the only window; a schematic view
+is planned.
 
 ### Mouse
 
