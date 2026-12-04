@@ -117,6 +117,7 @@ body {
 .sch .obj .box, .sch .obj .flop-shape, .sch .obj .gate-shape, .sch .obj .cloud, .sch .obj .port-shape { pointer-events: all; }
 .sch .net.lit .wire { stroke: var(--match); stroke-width: 2.2; }
 .sch .net.lit .dot { fill: var(--match); }
+.sch .netlabel { fill: var(--match); font-weight: bold; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; pointer-events: none; }
 .sch .obj.selected .box, .sch .obj.selected .flop-shape, .sch .obj.selected .gate-shape,
 .sch .obj.selected .cloud, .sch .obj.selected .port-shape { stroke: var(--selected-bg); stroke-width: 2.5; }
 .sch .obj.selected .name { fill: var(--selected-bg); }

@@ -62,6 +62,7 @@ const SC = {
   sel: -1,
   net: -1, // the highlighted net, or -1
   load: -1, // the load of it last jumped to, for ] to go on from
+  labelled: null, // the net group whose name is written along it
   matches: null,
   matchKey: "",
   hideMatches: false,
@@ -90,6 +91,7 @@ async function showSchematic(node, cloud = -1) {
   canvas.innerHTML = d.svg;
   SC.svg = canvas.firstElementChild;
   SC.shownScale = 0;
+  SC.labelled = null;
   SC.objEls = [...SC.svg.querySelectorAll(".obj")];
   SC.netEls = [];
   for (const g of SC.svg.querySelectorAll(".net")) SC.netEls[Number(g.dataset.net)] = g;
@@ -137,7 +139,13 @@ function fit() {
 // all in view.
 function selectObject(i) {
   SC.sel = i;
-  const [bx, by, bw, bh] = SC.data.objects[i].box, s = SC.scale;
+  scrollTo(...SC.data.objects[i].box);
+}
+
+// scrollTo brings the box at (bx, by), bw by bh in the drawing's pixels, to
+// the middle of the pane if it is not all in view.
+function scrollTo(bx, by, bw, bh) {
+  const s = SC.scale;
   const [vw, vh] = paneSize();
   const left = SC.x + bx * s, top = SC.y + by * s;
   if (left < 0 || top < 0 || left + bw * s > vw || top + bh * s > vh) {
@@ -349,9 +357,12 @@ async function followPort(o) {
   if (ni >= 0) (o.dir === "out" ? jumpToLoad : jumpToDriver)(ni);
 }
 
-// Search: the query matches the drawing's instances by name or module, and
-// other objects by name; a query with a dot matches instances and blocks by
-// path.
+// Search: the query matches the drawing's instances by name or module,
+// other objects by name, and nets by name; a query with a dot matches
+// instances and blocks by path. An object is its index and net k is
+// objects.length + k, so the matches are in drawing order, objects first.
+// Nets the gates of logic made up, whose names start with "·", are left
+// out.
 
 function schMatches() {
   const d = SC.data;
@@ -368,8 +379,19 @@ function schMatches() {
     else ok = match(o.name);
     if (ok) SC.matches.push(i);
   });
+  d.nets.forEach((n, k) => {
+    if (!n.name.startsWith("·") && match(n.name)) SC.matches.push(d.objects.length + k);
+  });
   SC.matchKey = key;
   return SC.matches;
+}
+
+// schAt is where the search goes on from: the selected object, the
+// highlighted net, or -1, numbered as schMatches numbers them.
+function schAt() {
+  if (SC.sel >= 0) return SC.sel;
+  if (SC.net >= 0) return SC.data.objects.length + SC.net;
+  return -1;
 }
 
 function schRepeatSearch(dir, n) {
@@ -377,20 +399,22 @@ function schRepeatSearch(dir, n) {
   SC.hideMatches = false;
   const m = schMatches();
   if (m.length === 0) return say("Pattern not found in this schematic: " + S.query, true);
-  let at = SC.sel, wrapped = false;
+  const d = SC.data;
+  let at = schAt(), wrapped = false;
   for (let k = 0; k < n; k++) {
     let i;
     if (dir > 0) {
       i = searchIndex(m, at + 1);
       if (i === m.length) [i, wrapped] = [0, true];
     } else {
-      if (at < 0) at = SC.data.objects.length;
+      if (at < 0) at = d.objects.length + d.nets.length;
       i = searchIndex(m, at) - 1;
       if (i < 0) [i, wrapped] = [m.length - 1, true];
     }
     at = m[i];
   }
-  selectObject(at);
+  if (at < d.objects.length) selectObject(at);
+  else showNet(at - d.objects.length);
   const pos = `(${searchIndex(m, at) + 1} of ${m.length})`;
   if (wrapped && dir > 0) say("search hit BOTTOM, continuing at TOP " + pos, true);
   else if (wrapped) say("search hit TOP, continuing at BOTTOM " + pos, true);
@@ -398,12 +422,16 @@ function schRepeatSearch(dir, n) {
 }
 
 // schSearchWord is * and #: search for the module of the selected
-// instance, or the name of anything else.
+// instance, the name of anything else, or with nothing selected, the
+// highlighted net.
 async function schSearchWord(dir) {
   const o = selObj();
-  if (!o) return say("Select something to search for first", true);
+  let q;
+  if (o) q = o.kind === "instance" ? o.label : o.name;
+  else if (SC.net >= 0) q = SC.data.nets[SC.net].name;
+  else return say("Select something to search for first", true);
   S.searchDir = dir;
-  await setQuery(o.kind === "instance" ? o.label : o.name);
+  await setQuery(q);
   schRepeatSearch(dir, 1);
 }
 
@@ -427,6 +455,11 @@ function renderSch() {
   if (lit) {
     lit.classList.add("lit");
     lit.parentNode.append(lit); // on top of the other wires
+  }
+  if (SC.labelled !== lit) {
+    SC.labelled?.querySelectorAll(".netlabel").forEach((t) => t.remove());
+    if (lit) labelNet(lit, SC.data.nets[SC.net].name);
+    SC.labelled = lit;
   }
   if (!SC.hideMatches) for (const i of schMatches()) SC.objEls[i]?.classList.add("match");
 }
@@ -624,4 +657,55 @@ function schClick(target) {
     }
     renderSch();
   }, { passive: false });
+}
+
+// Net names.
+
+// netRuns are the horizontal runs of a net's wire, longest first, from its
+// path: "M x y H x2" for each, in the SVG's own coordinates.
+function netRuns(g) {
+  const d = g.querySelector(".wire").getAttribute("d");
+  const runs = [];
+  for (const m of d.matchAll(/M(-?[\d.]+) (-?[\d.]+)H(-?[\d.]+)/g)) {
+    const [x0, y, x1] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    runs.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), y });
+  }
+  return runs.sort((a, b) => (b.x1 - b.x0) - (a.x1 - a.x0));
+}
+
+// labelNet writes a net's name just above each of its horizontal runs long
+// enough to hold it, or the longest if none is; a few hundred at most, for
+// a clock that goes everywhere.
+function labelNet(g, name) {
+  const runs = netRuns(g);
+  const need = name.length * 6 + 12; // 10px monospace, and room at the ends
+  let fit = runs.filter((r) => r.x1 - r.x0 >= need);
+  if (fit.length === 0) fit = runs.slice(0, 1);
+  const ns = "http://www.w3.org/2000/svg";
+  for (const r of fit.slice(0, 300)) {
+    const t = document.createElementNS(ns, "text");
+    t.setAttribute("class", "netlabel");
+    t.setAttribute("x", r.x0 + 6);
+    t.setAttribute("y", r.y - 4);
+    t.textContent = name;
+    g.append(t);
+  }
+}
+
+// showNet highlights net k with nothing selected, and brings it into view:
+// its longest run, or else what drives it.
+function showNet(k) {
+  SC.sel = -1;
+  SC.net = k;
+  SC.load = -1;
+  const runs = SC.netEls[k] ? netRuns(SC.netEls[k]) : [];
+  const m = SC.data.margin;
+  if (runs.length > 0) {
+    const r = runs[0], [vw] = paneSize();
+    const w = Math.min(r.x1 - r.x0, vw / SC.scale);
+    scrollTo(r.x0 + m, r.y + m - 10, w, 20);
+    return;
+  }
+  const e = SC.data.nets[k].drivers[0] || SC.data.nets[k].loads[0];
+  if (e) scrollTo(...SC.data.objects[e.obj].box);
 }

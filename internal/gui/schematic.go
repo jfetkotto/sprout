@@ -23,7 +23,9 @@ type schematicJSON struct {
 	// Source is the cloud's source, when Cloud is set.
 	Source *sourceJSON `json:"source,omitempty"`
 
-	SVG     string       `json:"svg"`
+	SVG string `json:"svg"`
+	// Margin is how far the SVG's origin is from its top left, in pixels.
+	Margin  int          `json:"margin"`
 	Width   int          `json:"width"`
 	Height  int          `json:"height"`
 	Objects []objectJSON `json:"objects"`
@@ -114,7 +116,7 @@ func (s *schematics) get(n *hier.Node, cloud int) *schematicJSON {
 		sch = c.Logic()
 	}
 	d := schematic.LayoutSVG(sch)
-	out.SVG, out.Width, out.Height = d.SVG, d.W, d.H
+	out.SVG, out.Width, out.Height, out.Margin = d.SVG, d.W, d.H, schematic.Margin
 	cellOf := map[*hier.Cell]int{}
 	if cloud < 0 {
 		for i, c := range sch.Cells {

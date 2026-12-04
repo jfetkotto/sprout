@@ -13,6 +13,7 @@ import (
 	"github.com/jfetkotto/sprout/internal/config"
 	"github.com/jfetkotto/sprout/internal/design"
 	"github.com/jfetkotto/sprout/internal/hier"
+	"github.com/jfetkotto/sprout/internal/schematic"
 )
 
 // schModel returns a browser on the schematic test design (sch_top: a
@@ -492,8 +493,9 @@ func TestSchematicSearch(t *testing.T) {
 		t.Errorf("n: on %q, %q", selectedName(m), m.msg)
 	}
 
-	// By name: count matches the flop; then held is not a match.
-	keys(m, "/count<enter>")
+	// By name: from nothing selected, count matches the flop first, as
+	// objects come before nets.
+	keys(m, "<esc>/count<enter>")
 	if selectedName(m) != "count" {
 		t.Errorf("/count selected %q", selectedName(m))
 	}
@@ -539,5 +541,71 @@ func TestSchematicSearch(t *testing.T) {
 	keys(m, "<enter>")
 	if len(m.schMatches()) != 0 {
 		t.Errorf("matches inside u_buf: %v", m.schMatches())
+	}
+}
+
+func TestSchematicSearchNets(t *testing.T) {
+	m := schModel(t, 200, 40)
+	d := m.drawing()
+	// hit is a port and a net: the port comes first, then the net.
+	keys(m, "/hit<enter>")
+	if selectedName(m) != "port hit" {
+		t.Fatalf("/hit selected %q", selectedName(m))
+	}
+	keys(m, "n")
+	if m.sch.sel != -1 || m.sch.net < 0 || d.Nets[m.sch.net].Name != "hit" {
+		t.Fatalf("n: sel %d, net %d", m.sch.sel, m.sch.net)
+	}
+	if !strings.Contains(m.msg, "2 of 2") {
+		t.Errorf("message %q", m.msg)
+	}
+	// The info pane describes the net.
+	if info := ansi.Strip(strings.Join(m.infoLines(60), "\n")); !strings.Contains(info, "driver") {
+		t.Errorf("info:\n%s", info)
+	}
+	// N goes back to the port.
+	keys(m, "N")
+	if selectedName(m) != "port hit" {
+		t.Errorf("N selected %q", selectedName(m))
+	}
+	// * with only a net highlighted searches for it.
+	keys(m, "<esc>")
+	m.showNet(d.NetNamed("held"))
+	keys(m, "*")
+	if m.query != "held" {
+		t.Errorf("* searched for %q", m.query)
+	}
+	// A cloud's made-up nets are not matched.
+	selectNamed(t, m, "assign")
+	keys(m, "<enter>/·<enter>")
+	if !strings.Contains(m.msg, "not found") {
+		t.Errorf("made-up nets matched: %q", m.msg)
+	}
+}
+
+func TestNetLabels(t *testing.T) {
+	m := schModel(t, 200, 40)
+	d := m.drawing()
+	ni := d.NetNamed("limit")
+	n := d.Nets[ni]
+	if len(n.Labels) == 0 {
+		t.Fatal("limit has nowhere for its name")
+	}
+	p := n.Labels[0]
+	// Not shown until the net is highlighted.
+	if strings.Contains(ansi.Strip(m.schRow(p.Y-m.sch.y, 200)), " limit ") {
+		t.Error("label shown without the net highlighted")
+	}
+	m.showNet(ni)
+	row := ansi.Strip(m.schRow(p.Y-m.sch.y, 200))
+	if !strings.Contains(row, "─ limit ─") {
+		t.Errorf("row %q lacks the label", row)
+	}
+	// It covers only limit's wire.
+	for i := range len(" limit ") {
+		g := d.At(p.X+i, p.Y)
+		if g.Class != schematic.Wire || g.Net != ni+1 || g.Net2 != 0 || g.R != '─' {
+			t.Errorf("label covers %+v at %d", g, p.X+i)
+		}
 	}
 }

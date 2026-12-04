@@ -139,8 +139,10 @@ With the mouse, click to select, double-click an instance or logic to open
 it, right-click to go back up, drag to pan, and scroll with the wheel: up and down, or with shift (or a
 sideways wheel) left and right.
 
-Click a wire to highlight its net; the info pane lists what drives it and
-where it goes, and a second click on a crossing picks the other wire. Click a
+Click a wire to highlight its net; its name is written along it, wherever
+there is room on a straight stretch of wire, and the info pane lists what
+drives it and where it goes. A second click on a crossing picks the other
+wire. Click a
 pin's name to follow its signal: an input goes to what drives it, an output
 to its loads, one after another on each click. Following crosses the
 hierarchy: an instance's pin goes down to the port inside, and a port goes up
@@ -148,9 +150,11 @@ to the parent, on to the driver of an input or the loads of an output there.
 
 Search works as in the hierarchy (smartcase, by substring, sharing the last
 query) but within the drawing on screen: it matches instances by name or
-module, and other objects (ports, flip-flops, logic) by name; a query with a
-dot matches instances and blocks by path. Matches are highlighted, and the
-search moves through them column by column.
+module, other objects (ports, flip-flops, logic) by name, and nets by name;
+a query with a dot matches instances and blocks by path. Matches are
+highlighted, and the search moves through them column by column, objects
+first and then nets; landing on a net highlights it. With only a net
+highlighted, `*` and `#` search for its name.
 
 Opening logic shows its gates: operators as small rounded boxes, `if`, `?:`
 and `case` as multiplexers (`S` is the select), and anything harder, such as a
