@@ -289,3 +289,45 @@ func TestSchematic(t *testing.T) {
 		}
 	}
 }
+
+func TestTrace(t *testing.T) {
+	opts := schOptions(t)
+	h := newHandler(opts, true)
+	// shown is driven from inside u_buf, by its logic's output.
+	var tr traceJSON
+	if code := get(t, h, "/api/trace/0?to=driver&net=shown", &tr); code != http.StatusOK {
+		t.Fatalf("status %d", code)
+	}
+	if len(tr.Ends) != 1 {
+		t.Fatalf("driver of shown: %+v", tr.Ends)
+	}
+	e := tr.Ends[0]
+	if opts.Tree.All[e.Node].Path != "sch_top.u_buf" || e.Pin != -1 || e.Net != "y" || e.Name != "always_comb.y" {
+		t.Errorf("driver of shown: %+v", e)
+	}
+	// The end finds its object in that node's schematic.
+	var s schematicJSON
+	get(t, h, "/api/schematic/"+strconv.Itoa(e.Node), &s)
+	found := false
+	for _, o := range s.Objects {
+		if o.Cell == e.Cell && o.Kind == "logic" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("no object for cell %d", e.Cell)
+	}
+	// count reaches the logic in both copies of the generate loop.
+	if code := get(t, h, "/api/trace/0?to=loads&net=count", &tr); code != http.StatusOK || !tr.Complete || len(tr.Ends) != 5 {
+		t.Errorf("loads of count: %d %+v", code, tr)
+	}
+	// A port end has its port index, which a port object carries too.
+	get(t, h, "/api/trace/0?to=driver&net=clk", &tr)
+	get(t, h, "/api/schematic/0", &s)
+	if p := objectNamed(s, "clk"); len(tr.Ends) != 1 || p == nil || tr.Ends[0].Port != p.Port || p.Port < 0 {
+		t.Errorf("clk: %+v, port object %+v", tr.Ends, p)
+	}
+	if code := get(t, h, "/api/trace/0?to=up&net=clk", &tr); code != http.StatusBadRequest {
+		t.Errorf("bad to: status %d", code)
+	}
+}

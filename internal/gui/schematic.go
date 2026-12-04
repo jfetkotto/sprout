@@ -43,8 +43,11 @@ type objectJSON struct {
 	// Node is the hierarchy node an instance or block is, or -1.
 	Node int `json:"node"`
 	// Cell is the index of the cell in the node's schematic, for a logic
-	// cloud to be opened by; -1 otherwise.
+	// cloud to be opened by and a trace's ends to be found by; -1 for a
+	// port, and for everything in a cloud's gates.
 	Cell int `json:"cell"`
+	// Port is the index of a port in the node's schematic, else -1.
+	Port int `json:"port"`
 	// Box is its x, y, width and height in the SVG's pixels.
 	Box [4]int    `json:"box"`
 	In  []pinJSON `json:"in"`
@@ -156,10 +159,17 @@ func (s *schematics) get(n *hier.Node, cloud int) *schematicJSON {
 		return [][2]string{{"at", fmt.Sprintf("%s:%d", file, line)}}
 	}
 	for _, o := range d.Objects {
-		j := objectJSON{Node: -1, Cell: -1,
+		j := objectJSON{Node: -1, Cell: -1, Port: -1,
 			Box: [4]int{o.X*schematic.Unit + schematic.Margin, o.Y*schematic.Unit + schematic.Margin, o.W * schematic.Unit, o.H * schematic.Unit}}
 		if p := o.Port; p != nil {
 			j.Kind, j.Name = "port", p.Name
+			if cloud < 0 {
+				for k := range sch.Ports {
+					if &sch.Ports[k] == p {
+						j.Port = k
+					}
+				}
+			}
 			j.Dir = map[hier.PinDir]string{hier.In: "in", hier.Out: "out", hier.InOut: "inout"}[p.Dir]
 			j.In, j.Out = []pinJSON{}, []pinJSON{}
 			net := pinJSON{Name: p.Name, Net: -1}
@@ -184,7 +194,7 @@ func (s *schematics) get(n *hier.Node, cloud int) *schematicJSON {
 		if c.Node != nil {
 			j.Node = c.Node.Index
 		}
-		if i, ok := cellOf[c]; ok && c.Kind == hier.CellLogic {
+		if i, ok := cellOf[c]; ok {
 			j.Cell = i
 		}
 		names := func(ps []hier.Pin) string {
@@ -263,4 +273,64 @@ func (s *schematics) source(n *hier.Node, c *hier.Cell) *sourceJSON {
 		return nil
 	}
 	return &sourceJSON{File: hier.RelPath(file), From: from, To: to, Lines: lines[from-1 : to]}
+}
+
+// traceJSON is where a net goes across the hierarchy: its driver, or its
+// loads (hier.Node.Driver and Loads).
+type traceJSON struct {
+	Ends     []traceEndJSON `json:"ends"`
+	Complete bool           `json:"complete"`
+}
+
+// traceEndJSON is a hier.End: Cell or Port index into the node's schematic, as
+// objectJSON's do, and Pin is numbered as the page numbers pins (k+1 for
+// input k, -(k+1) for output k, 0 for a port).
+type traceEndJSON struct {
+	Node int    `json:"node"`
+	Cell int    `json:"cell"`
+	Port int    `json:"port"`
+	Pin  int    `json:"pin"`
+	Net  string `json:"net"`
+	Name string `json:"name"`
+}
+
+// traceLimit is the most loads a trace lists, so a clock across a large
+// design does not visit every module before the page can step to one.
+const traceLimit = 2000
+
+// trace is net's driver in n (loads false) or its loads, across the
+// hierarchy.
+func (s *schematics) trace(n *hier.Node, net string, loads bool) traceJSON {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var ends []hier.End
+	out := traceJSON{Ends: []traceEndJSON{}, Complete: true}
+	if loads {
+		ends, out.Complete = n.Loads(net, traceLimit)
+	} else if e, ok := n.Driver(net); ok {
+		ends = []hier.End{e}
+	}
+	for _, e := range ends {
+		j := traceEndJSON{Node: e.Node.Index, Cell: -1, Port: -1, Net: e.Net, Name: e.Name()}
+		sch := e.Node.Schematic()
+		if e.Port != nil {
+			for k := range sch.Ports {
+				if &sch.Ports[k] == e.Port {
+					j.Port = k
+				}
+			}
+		} else {
+			for k, c := range sch.Cells {
+				if c == e.Cell {
+					j.Cell = k
+				}
+			}
+			j.Pin = e.Pin + 1
+			if e.Out {
+				j.Pin = -j.Pin
+			}
+		}
+		out.Ends = append(out.Ends, j)
+	}
+	return out
 }

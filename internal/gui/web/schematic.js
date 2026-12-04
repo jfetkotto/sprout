@@ -22,8 +22,8 @@ const schematicHelp = [
     ["enter", "open an instance, block or logic; follow a pin"],
     ["backspace u", "up to the parent"],
     ["( )", "previous, next pin of the selection"],
-    ["gd", "the highlighted net's driver"],
-    ["[ ]", "its previous, next load"],
+    ["gd", "the net's driver, across modules"],
+    ["[ ]", "its previous, next load, across modules"],
     ["esc", "clear the selection"],
   ]],
   ["Search", [
@@ -69,6 +69,9 @@ const SC = {
   // The load of it last jumped to, or whose pin is highlighted, for ] and
   // [ to go on from.
   load: -1,
+  // The walk ] and [ are taking along a net's loads across the hierarchy,
+  // kept while the selection stays on its ends: {net, ends, complete, at}.
+  trace: null,
   labelled: null, // the net group whose name is written along it
   matches: null,
   matchKey: "",
@@ -248,9 +251,8 @@ function schKey(k, n) {
     case "(": stepPin(-1); break;
     case ")": stepPin(1); break;
     case "[": case "]":
-      if (SC.net < 0) say("Click a wire or a pin to pick a net first", true);
-      else jumpToLoad(SC.net, k === "]" ? 1 : -1);
-      break;
+      if (SC.net < 0) return say("Click a wire or a pin to pick a net first", true);
+      return stepLoad(k === "]" ? 1 : -1);
     case "n": return schRepeatSearch(S.searchDir, n);
     case "N": return schRepeatSearch(-S.searchDir, n);
     case "*": return schSearchWord(1);
@@ -332,7 +334,15 @@ function endName(e) {
   const o = SC.data.objects[e.obj];
   if (o.kind === "port") return "port " + o.name;
   const pins = e.out ? o.out : o.in;
-  return e.pin < pins.length && pins[e.pin].name ? o.name + "." + pins[e.pin].name : o.name;
+  return e.pin < pins.length ? pinName(o, pins[e.pin]) : o.name;
+}
+
+// pinName names pin p of object o in a message: "u_alu.y", or for a
+// flop's clock, drawn as a triangle named ">", "count clock" (as
+// hier.PinName does).
+function pinName(o, p) {
+  if (o.kind === "flop" && p.name === ">") return o.name + " clock";
+  return p.name ? o.name + "." + p.name : o.name;
 }
 
 function jumpToDriver(ni) {
@@ -541,7 +551,7 @@ function schShown() {
   const o = selObj();
   if (o && o.kind !== "port" && SC.pin !== 0) {
     const p = pinOf(o, SC.pin);
-    const name = `${o.name}.${p ? p.name : "?"}`;
+    const name = p ? pinName(o, p) : o.name;
     return SC.net >= 0 ? `${name} (net ${SC.data.nets[SC.net].name})` : name;
   }
   if (o) {
@@ -798,4 +808,75 @@ function showNet(k) {
   }
   const e = SC.data.nets[k].drivers[0] || SC.data.nets[k].loads[0];
   if (e) scrollTo(...SC.data.objects[e.obj].box);
+}
+
+// Across the hierarchy: the server follows a net over module edges where
+// that is unambiguous (/api/trace, hier.Node.Driver and Loads).
+
+// traceDriver is gd: it goes to what drives the highlighted net. In a
+// cloud's gates, and where the net has no single driver, it stays in the
+// drawing.
+async function traceDriver() {
+  if (SC.net < 0) return say("Click a wire or a pin to pick a net first", true);
+  if (SC.cloud >= 0) return jumpToDriver(SC.net);
+  const from = SC.node, name = SC.data.nets[SC.net].name;
+  const t = await getJSON(`api/trace/${from}?to=driver&net=${encodeURIComponent(name)}`);
+  if (t.ends.length === 0) return jumpToDriver(SC.net);
+  const e = t.ends[0];
+  await goToEnd(e);
+  say(`${name} is driven by ${endWhere(e, from)}`, false);
+}
+
+// stepLoad is ] and [: it goes to the highlighted net's next (dir 1) or
+// previous load, across module edges, wrapping round. Stepping on from an
+// end of the walk keeps to it; otherwise it starts again from the net
+// highlighted, from the pin highlighted if that is one of its loads. In a
+// cloud's gates it stays in the drawing.
+async function stepLoad(dir) {
+  if (SC.cloud >= 0) return jumpToLoad(SC.net, dir);
+  let t = SC.trace;
+  if (!t || t.at < 0 || !atEnd(t.ends[t.at])) {
+    const name = SC.data.nets[SC.net].name;
+    const r = await getJSON(`api/trace/${SC.node}?to=loads&net=${encodeURIComponent(name)}`);
+    t = { net: name, ends: r.ends, complete: r.complete, at: -1 };
+    r.ends.forEach((e, k) => { if (atEnd(e)) t.at = k; });
+  }
+  SC.trace = t;
+  if (t.ends.length === 0) return say(t.net + " goes nowhere", true);
+  const from = SC.node, len = t.ends.length;
+  if (t.at < 0) t.at = dir < 0 ? len - 1 : 0;
+  else t.at = (t.at + dir + len) % len;
+  const e = t.ends[t.at];
+  await goToEnd(e);
+  say(`${t.net} goes to ${endWhere(e, from)} (${t.at + 1} of ${len}${t.complete ? "" : "+"})`, false);
+}
+
+// endWhere names end e for a message about a walk from node from: with
+// the node's path when it is elsewhere.
+const endWhere = (e, from) => (e.node === from ? e.name : `${e.name} in ${pathOf(e.node)}`);
+
+// endObject is the object of the drawing shown that end e is on, or -1.
+function endObject(e) {
+  return SC.data.objects.findIndex((o) => (e.port >= 0 ? o.kind === "port" && o.port === e.port : o.cell === e.cell));
+}
+
+// goToEnd shows e's node, selects its object with the pin highlighted, and
+// lights its net.
+async function goToEnd(e) {
+  if (e.node !== SC.node || SC.cloud >= 0) {
+    goTo(e.node);
+    await showSchematic(e.node);
+  }
+  const i = endObject(e);
+  if (i >= 0) selectObject(i);
+  SC.pin = e.pin;
+  SC.net = SC.data.netOf.get(e.net) ?? -1;
+  SC.load = -1;
+}
+
+// atEnd reports whether the selection is on e: its object, with its pin
+// highlighted.
+function atEnd(e) {
+  if (!e || SC.cloud >= 0 || e.node !== SC.node || SC.sel < 0) return false;
+  return SC.sel === endObject(e) && SC.pin === e.pin;
 }
