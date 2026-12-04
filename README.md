@@ -131,24 +131,27 @@ theme:
   label: "#7f849c"        # labels and fold markers
   error: "#f38ba8"        # error count and messages
   warning: "#fab387"      # warning count
-  tree_trunk: "#a87f5f"   # the tree on the loading screen
-  tree_leaf: "#a6e3a1"
-  tree_shade: "#5e9e63"   # leaves in shadow
-  tree_ground: "#6c5b4b"
-  sky_sun: "#f9e2af"      # the sun on the loading screen
-  sky_rays: "#fab387"
-  sky_bird: "#9399b2"
-  sky_cloud: "#cdd6f4"
 
 loading:
   whimsical_loading: false  # true grows a tree while loading, then waits for a key
+  colours:                  # the scene on the whimsical loading screen
+    tree_trunk: "#a87f5f"
+    tree_leaf: "#a6e3a1"
+    tree_shade: "#5e9e63"   # leaves in shadow
+    tree_ground: "#6c5b4b"
+    sky_sun: "#f9e2af"
+    sky_rays: "#fab387"
+    sky_bird: "#9399b2"
+    sky_cloud: "#cdd6f4"
 
 layout:
   info_width: 0           # starting width of the info pane; 0 sizes it from the terminal
   show_info: true         # false starts with the info pane hidden (i shows it)
 ```
 
-A colour is `#rrggbb`, `#rgb` or an ANSI colour number (`0` to `255`). An
+`theme` colours the browser; the loading scene has its own colours under
+`loading.colours`, so changing one leaves the other alone. A colour is
+`#rrggbb`, `#rgb` or an ANSI colour number (`0` to `255`). An
 unknown key or a value that is not a colour is an error, so a typo is not
 silently ignored.
 
