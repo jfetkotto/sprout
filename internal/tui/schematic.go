@@ -482,6 +482,9 @@ func (m *Model) schInfoLines(w int) []string {
 		}
 	}
 	at(c.Line)
+	if c.Kind == hier.CellLogic {
+		out = append(append(out, ""), m.sourceLines(c)...)
+	}
 	return out
 }
 

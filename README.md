@@ -154,7 +154,7 @@ Opening logic shows its gates: operators as small rounded boxes, `if`, `?:`
 and `case` as multiplexers (`S` is the select), and anything harder, such as a
 loop, as one box. A clocked process's asynchronous reset is left out, as it
 goes to the flip-flops' `R`. The info pane shows the source, numbered and
-coloured. A port of the gates follows back out to the cloud's pin. `i`, `J` `K`, `ctrl-w` and `space` work as in the
+coloured, as it does whenever logic is selected. A port of the gates follows back out to the cloud's pin. `i`, `J` `K`, `ctrl-w` and `space` work as in the
 hierarchy.
 
 ### Mouse
