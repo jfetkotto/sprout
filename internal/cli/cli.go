@@ -13,7 +13,7 @@ import (
 	"github.com/jfetkotto/sprout/internal/tui"
 )
 
-const usage = `sprout: Structural Peek at RTL Organization and UPF Topology
+const usage = `sprout: Structural Peek at RTL Organisation and UPF Topology
 
 Usage:
   sprout [flags] [files...]   browse the elaborated hierarchy in the terminal
