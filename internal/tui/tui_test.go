@@ -244,7 +244,7 @@ func TestStarSearchesModule(t *testing.T) {
 
 func TestScrolling(t *testing.T) {
 	m := newModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 100, Height: 5}) // 4 tree rows
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 6}) // 4 tree rows
 	keys(m, "zR")
 	keys(m, "<ctrl+d>")
 	if m.cursor != 2 {
@@ -655,13 +655,16 @@ func TestHelpPopup(t *testing.T) {
 		t.Fatalf("view has %d lines, want 34", len(lines))
 	}
 	// Bottom right, like Helix: the box ends at the right edge, on the row
-	// above the status line, which stays visible.
-	bottom := lines[32]
+	// above the status line, which stays visible, as does the window bar.
+	bottom := lines[31]
 	if !strings.HasSuffix(bottom, "╯") || ansi.StringWidth(bottom) != 100 {
 		t.Errorf("box bottom not in the bottom right corner: %q", bottom)
 	}
-	if !strings.Contains(lines[33], "top") {
-		t.Errorf("status line hidden: %q", lines[33])
+	if !strings.Contains(lines[32], "top") {
+		t.Errorf("status line hidden: %q", lines[32])
+	}
+	if !strings.Contains(lines[33], "Hierarchy") {
+		t.Errorf("window bar hidden: %q", lines[33])
 	}
 	all := strings.Join(lines, "\n")
 	for _, s := range helpSections {
@@ -901,6 +904,68 @@ func TestRegisterHeading(t *testing.T) {
 	} {
 		if got := registerHeading(c.regs, c.flops); got != c.want {
 			t.Errorf("registerHeading(%v, %d) = %q, want %q", c.regs, c.flops, got, c.want)
+		}
+	}
+}
+
+func TestWindowBar(t *testing.T) {
+	m := newModel(t)
+	lines := screen(m)
+	if len(lines) != 20 {
+		t.Fatalf("view has %d lines, want 20", len(lines))
+	}
+	if bar := lines[19]; !strings.HasPrefix(bar, " Hierarchy ") || ansi.StringWidth(bar) != 100 {
+		t.Errorf("window bar = %q", bar)
+	}
+	if !strings.Contains(lines[18], "1/5") {
+		t.Errorf("status line not above the bar: %q", lines[18])
+	}
+	// Tree rows end above the status line.
+	if m.treeHeight() != 18 {
+		t.Errorf("treeHeight = %d, want 18", m.treeHeight())
+	}
+}
+
+func TestSwitchWindow(t *testing.T) {
+	m := newModel(t)
+	keys(m, "jlj")
+	at(t, m, "top.g[0].u_leaf")
+	rows := len(m.rows)
+	keys(m, "gh")
+	if m.win != hierarchyWin || len(m.rows) != rows {
+		t.Errorf("gh: window %d, rows %d (was %d)", m.win, len(m.rows), rows)
+	}
+	at(t, m, "top.g[0].u_leaf")
+	if m.pending != "" {
+		t.Errorf("gh left %q pending", m.pending)
+	}
+	keys(m, "gx") // not a window: nothing happens
+	at(t, m, "top.g[0].u_leaf")
+	keys(m, "gg")
+	at(t, m, "top")
+}
+
+func TestClickWindowBar(t *testing.T) {
+	m := newModel(t)
+	keys(m, "j")
+	m.win = windowID(99)
+	m.Update(tea.MouseClickMsg{X: 3, Y: 19, Button: tea.MouseLeft})
+	if m.win != hierarchyWin {
+		t.Errorf("click on the Hierarchy tab: window %d", m.win)
+	}
+	// A click on the bar or the status line never moves the tree cursor.
+	m.Update(tea.MouseClickMsg{X: 60, Y: 19, Button: tea.MouseLeft})
+	m.Update(tea.MouseClickMsg{X: 3, Y: 18, Button: tea.MouseLeft})
+	at(t, m, "top.g[0]")
+}
+
+func TestTinyTerminal(t *testing.T) {
+	m := newModel(t)
+	for _, h := range []int{1, 2, 3} {
+		m.Update(tea.WindowSizeMsg{Width: 10, Height: h})
+		keys(m, "jG zR gg")
+		if out := m.View().Content; out == "" {
+			t.Errorf("height %d: empty view", h)
 		}
 	}
 }
