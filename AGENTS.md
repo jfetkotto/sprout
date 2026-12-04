@@ -36,6 +36,11 @@ Never use the em-dash character in any output: prose, docs, commit messages,
 code comments, all of it. Use a comma, colon, parentheses, or split into two
 sentences instead.
 
+Use UK English spelling everywhere: docs, comments, commit messages and
+user-facing text (colour, organisation, licence, centre, behaviour, -ise).
+Identifiers from other packages (`lipgloss.Color`) and the `LICENSE` file
+keep their own spelling.
+
 Doc comments explain why, not just what.
 
 ## Design rules
