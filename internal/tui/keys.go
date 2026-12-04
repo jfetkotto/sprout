@@ -342,6 +342,11 @@ func (m *Model) searchKey(k tea.KeyPressMsg) {
 			return
 		}
 		m.setQuery(q)
+		if m.win == schematicWin {
+			m.sch.hideMatches = false
+			m.schRepeatSearch(m.searchDir, 1)
+			return
+		}
 		m.repeatSearch(m.searchDir, 1)
 	case "esc", "ctrl+c", "ctrl+[":
 		m.searching = false

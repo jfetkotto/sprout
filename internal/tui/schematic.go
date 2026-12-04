@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -32,6 +33,14 @@ type schState struct {
 	// jumped to, so jumping again goes on to the next.
 	net  int
 	load int
+	// matches are the objects the search query matches in the drawing
+	// shown, found again when either changes; hideMatches is esc turning
+	// their highlight off.
+	matches     []int
+	matchSet    map[int]bool
+	matchD      *schematic.Drawing
+	matchQ      string
+	hideMatches bool
 	// drag is set while the drawing is held with the mouse to pan it.
 	drag *schDrag
 	// lastClick and lastObj spot a double click.
@@ -226,6 +235,13 @@ func (m *Model) schKey(s string, n int) bool {
 	case "esc":
 		m.msg = ""
 		m.sch.sel, m.sch.net = -1, -1
+		m.sch.hideMatches = true
+	case "n":
+		m.schRepeatSearch(m.searchDir, n)
+	case "N":
+		m.schRepeatSearch(-m.searchDir, n)
+	case "*", "#":
+		m.schSearchWord(map[string]int{"*": 1, "#": -1}[s])
 	case "[":
 		if m.sch.net < 0 {
 			m.say("Click a wire or a pin to pick a net first", true)
@@ -238,7 +254,7 @@ func (m *Model) schKey(s string, n int) bool {
 		} else {
 			m.jumpToLoad(m.sch.net)
 		}
-	case "q", " ", "space", "i", "J", "K", "g", "ctrl+w":
+	case "q", " ", "space", "i", "J", "K", "g", "ctrl+w", "/", "?":
 		return false
 	default:
 		// The hierarchy's other keys do nothing here, rather than moving a
@@ -328,14 +344,22 @@ func (m *Model) schRow(i, w int) string {
 		}
 	}
 	net := m.sch.net + 1
+	var matched map[int]bool
+	if !m.sch.hideMatches {
+		m.schMatches()
+		matched = m.sch.matchSet
+	}
 	for x := m.sch.x; x < m.sch.x+w; x++ {
 		g := d.At(x, y)
 		selected := g.Obj > 0 && g.Obj-1 == m.sch.sel
 		lit := net > 0 && g.Class == schematic.Wire && (g.Net == net || g.Net2 == net)
+		found := !selected && g.Obj > 0 && matched[g.Obj-1] && (g.Class == schematic.Name || g.Class == schematic.Label)
 		key := int(g.Class)
 		switch {
 		case lit:
 			key = 200
+		case found:
+			key += 300
 		case selected:
 			key += 100
 		}
@@ -344,6 +368,9 @@ func (m *Model) schRow(i, w int) string {
 			runKey, runStyle = key, m.schStyle(g.Class, selected)
 			if lit {
 				runStyle = m.st.match.UnsetUnderline()
+			}
+			if found {
+				runStyle = m.st.match
 			}
 		}
 		run = append(run, g.R)
@@ -846,4 +873,106 @@ func (m *Model) highlight(line string) string {
 
 func isWordStart(r rune) bool {
 	return r == '_' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'
+}
+
+// schMatches returns the objects of the drawing shown that the search query
+// matches, in drawing order: instances and blocks by name, module or path
+// (a query with a dot), and other objects by name.
+func (m *Model) schMatches() []int {
+	d := m.drawing()
+	s := &m.sch
+	if d == s.matchD && m.query == s.matchQ {
+		return s.matches
+	}
+	s.matchD, s.matchQ, s.matches, s.matchSet = d, m.query, nil, map[int]bool{}
+	if d == nil || m.query == "" {
+		return nil
+	}
+	match := hier.TextMatcher(m.query)
+	byPath := strings.Contains(m.query, ".")
+	for i, o := range d.Objects {
+		var ok bool
+		switch {
+		case o.Port != nil:
+			ok = !byPath && match(o.Port.Name)
+		case o.Cell.Node != nil && byPath:
+			ok = match(o.Cell.Node.Path)
+		case o.Cell.Kind == hier.CellInstance:
+			ok = match(o.Cell.Name) || match(o.Cell.Label)
+		default:
+			ok = !byPath && match(o.Cell.Name)
+		}
+		if ok {
+			s.matches = append(s.matches, i)
+			s.matchSet[i] = true
+		}
+	}
+	return s.matches
+}
+
+// schRepeatSearch selects the match n on in direction dir from the
+// selection, wrapping as vim does.
+func (m *Model) schRepeatSearch(dir, n int) {
+	if m.query == "" {
+		m.say("No previous search", true)
+		return
+	}
+	m.sch.hideMatches = false
+	ms := m.schMatches()
+	if len(ms) == 0 {
+		m.say("Pattern not found in this schematic: "+m.query, true)
+		return
+	}
+	at, wrapped := m.sch.sel, false
+	for range n {
+		var i int
+		if dir > 0 {
+			i = sort.SearchInts(ms, at+1)
+			if i == len(ms) {
+				i, wrapped = 0, true
+			}
+		} else {
+			if at < 0 {
+				at = len(m.drawing().Objects)
+			}
+			i = sort.SearchInts(ms, at) - 1
+			if i < 0 {
+				i, wrapped = len(ms)-1, true
+			}
+		}
+		at = ms[i]
+	}
+	m.selectObject(at)
+	k := sort.SearchInts(ms, at) + 1
+	prefix := map[bool]string{true: "/", false: "?"}[dir > 0]
+	switch {
+	case wrapped && dir > 0:
+		m.say(fmt.Sprintf("search hit BOTTOM, continuing at TOP (%d of %d)", k, len(ms)), true)
+	case wrapped:
+		m.say(fmt.Sprintf("search hit TOP, continuing at BOTTOM (%d of %d)", k, len(ms)), true)
+	default:
+		m.say(fmt.Sprintf("%s%s (%d of %d)", prefix, m.query, k, len(ms)), false)
+	}
+}
+
+// schSearchWord is * and #: search for the module of the selected instance,
+// or the name of anything else.
+func (m *Model) schSearchWord(dir int) {
+	o := m.selectedObject()
+	if o == nil {
+		m.say("Select something to search for first", true)
+		return
+	}
+	q := ""
+	switch {
+	case o.Port != nil:
+		q = o.Port.Name
+	case o.Cell.Kind == hier.CellInstance:
+		q = o.Cell.Label
+	default:
+		q = o.Cell.Name
+	}
+	m.searchDir = dir
+	m.setQuery(q)
+	m.schRepeatSearch(dir, 1)
 }

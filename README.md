@@ -128,7 +128,10 @@ feedback through a register loops back along the bottom.
 | `enter` | open the selected instance or block (show its schematic and select it in the hierarchy), or logic (show its gates) |
 | `backspace`, `u` | back up to the parent, or out of logic |
 | `[` `]` | go to the highlighted net's driver, or its next load |
-| `esc` | clear the selection and the highlighted net |
+| `esc` | clear the selection, the highlighted net and the search highlight |
+| `/` `?` | search the drawing forward, backward |
+| `n` `N` | next, previous match |
+| `*` `#` | search for the selected instance's module, or the selected object's name |
 
 With the mouse, click to select, double-click an instance or logic to open
 it, right-click to go back up, drag to pan, and scroll with the wheel: up and down, or with shift (or a
@@ -140,6 +143,12 @@ pin's name to follow its signal: an input goes to what drives it, an output
 to its loads, one after another on each click. Following crosses the
 hierarchy: an instance's pin goes down to the port inside, and a port goes up
 to the parent, on to the driver of an input or the loads of an output there.
+
+Search works as in the hierarchy (smartcase, by substring, sharing the last
+query) but within the drawing on screen: it matches instances by name or
+module, and other objects (ports, flip-flops, logic) by name; a query with a
+dot matches instances and blocks by path. Matches are highlighted, and the
+search moves through them column by column.
 
 Opening logic shows its gates: operators as small rounded boxes, `if`, `?:`
 and `case` as multiplexers (`S` is the select), and anything harder, such as a
