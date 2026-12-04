@@ -174,42 +174,71 @@ func TestSun(t *testing.T) {
 	}
 }
 
-func TestCloudDrifts(t *testing.T) {
-	for _, w := range []int{treeW, sceneMaxW} {
-		if count(pxCloud, 0, w) == 0 {
-			t.Errorf("width %d: no cloud in the first frame", w)
-		}
+func TestCloudsDrift(t *testing.T) {
+	if len(clouds) < 2 {
+		t.Fatal("want more than one cloud")
 	}
-	// It moves, slowly: one pixel takes several frames.
-	left := func(f int) int {
+	// Every cloud is whole and in view at the start of a wide scene, and
+	// they do not overlap. (Birds may hide some of them on screen.)
+	want := 0
+	sizes := map[int]bool{}
+	heights := map[int]bool{}
+	for _, c := range clouds {
+		for _, row := range c.shape {
+			want += strings.Count(row, "#")
+		}
+		sizes[len(c.shape[0])*len(c.shape)] = true
+		heights[c.y] = true
+	}
+	got := 0
+	for y := range treeH {
 		for x := range sceneMaxW {
-			for y := range treeH {
-				if cloudAt(x, y, f, sceneMaxW) {
-					return x
-				}
+			if cloudsAt(x, y, 0, sceneMaxW) {
+				got++
 			}
 		}
-		return -1
 	}
-	if left(0) == left(40) {
-		t.Error("the cloud does not move")
+	if got != want {
+		t.Errorf("%d cloud pixels in the first frame, want %d", got, want)
 	}
-	if left(0) != left(1) {
-		t.Error("the cloud should drift slower than a pixel a frame")
+	if len(sizes) != len(clouds) || len(heights) != len(clouds) {
+		t.Error("clouds should differ in size and height")
 	}
-	// Somewhere along its way it passes over the sun.
+	if count(pxCloud, 0, treeW) == 0 {
+		t.Error("no cloud in a narrow scene")
+	}
+	// Each moves, slowly: one pixel takes several frames.
+	for i := range clouds {
+		left := func(f int) int {
+			for x := range sceneMaxW {
+				for y := range treeH {
+					if cloudAt(i, x, y, f, sceneMaxW) {
+						return x
+					}
+				}
+			}
+			return -1
+		}
+		if left(0) == left(60) {
+			t.Errorf("cloud %d does not move", i)
+		}
+		if left(0) != left(1) {
+			t.Errorf("cloud %d drifts a pixel a frame or faster", i)
+		}
+	}
+	// Somewhere along their way they pass over the sun.
 	over := false
 	for f := range 600 {
 		for x := range sceneMaxW {
 			for y := range treeH {
-				if cloudAt(x, y, f, sceneMaxW) && sunAt(x, y, f, sceneMaxW) == pxSun {
+				if sunAt(x, y, f, sceneMaxW) == pxSun && cloudsAt(x, y, f, sceneMaxW) {
 					over = over || sceneAt(x, y, f, sceneMaxW) == pxCloud
 				}
 			}
 		}
 	}
 	if !over {
-		t.Error("the cloud never passes in front of the sun")
+		t.Error("no cloud passes in front of the sun")
 	}
 }
 
