@@ -40,6 +40,7 @@ var helpSections = []helpSection{
 	}},
 	{"View", [][2]string{
 		{"i", "show or hide the info pane"},
+		{"J K", "scroll the info pane"},
 		{"ctrl-w > <", "widen, narrow the tree"},
 		{"ctrl-w =", "reset the split"},
 		{"space", "this help"},

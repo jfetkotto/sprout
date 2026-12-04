@@ -58,6 +58,10 @@ type Model struct {
 	dragging bool
 	// hideInfo is set when the user has hidden the info pane with i.
 	hideInfo bool
+	// infoOffset scrolls the info pane; infoFor is the node it was scrolled
+	// on, so moving to another node starts that node's info at the top.
+	infoOffset int
+	infoFor    *hier.Node
 
 	// Key state: a count typed before a command ("5j"), and the first key
 	// of a two-key command ("g", "z") with the count that preceded it.
@@ -145,6 +149,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseClickMsg, tea.MouseMotionMsg, tea.MouseReleaseMsg, tea.MouseWheelMsg:
 		if !m.loading {
 			m.mouse(msg)
+			m.syncInfo()
 		}
 	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+c" && !m.searching {
@@ -156,7 +161,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
-		return m, m.key(msg)
+		cmd := m.key(msg)
+		m.syncInfo()
+		return m, cmd
 	}
 	return m, nil
 }
