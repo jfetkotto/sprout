@@ -53,21 +53,21 @@ func (m *Model) loadingView() string {
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, ansi.Truncate(line, m.width, "…"))
 }
 
-// detailMinWidth is the narrowest terminal that gets a detail pane, and
+// infoMinWidth is the narrowest terminal that gets a info pane, and
 // minPane the narrowest either pane can be resized to.
 const (
-	detailMinWidth = 80
-	minPane        = 20
+	infoMinWidth = 80
+	minPane      = 20
 )
 
-// panes returns the widths of the tree and the detail pane; the divider
-// between them takes one more column. The detail pane is 0 wide when hidden
+// panes returns the widths of the tree and the info pane; the divider
+// between them takes one more column. The info pane is 0 wide when hidden
 // and on a narrow terminal.
-func (m *Model) panes() (treeW, detailW int) {
-	if m.hideDetail || m.width < detailMinWidth {
+func (m *Model) panes() (treeW, infoW int) {
+	if m.hideInfo || m.width < infoMinWidth {
 		return m.width, 0
 	}
-	d := m.detailW
+	d := m.infoW
 	if d == 0 {
 		d = min(max(m.width*2/5, 32), 64)
 	}
@@ -75,12 +75,12 @@ func (m *Model) panes() (treeW, detailW int) {
 	return m.width - d - 1, d
 }
 
-// setDetailWidth resizes the detail pane, within the limits panes applies.
-func (m *Model) setDetailWidth(d int) {
-	if m.width >= detailMinWidth {
+// setInfoWidth resizes the info pane, within the limits panes applies.
+func (m *Model) setInfoWidth(d int) {
+	if m.width >= infoMinWidth {
 		d = min(max(d, minPane), m.width-1-minPane)
 	}
-	m.detailW = max(d, minPane)
+	m.infoW = max(d, minPane)
 }
 
 func (m *Model) browserView() string {
@@ -88,10 +88,10 @@ func (m *Model) browserView() string {
 		return ""
 	}
 	h := m.treeHeight()
-	treeW, detailW := m.panes()
-	var detail []string
-	if detailW > 0 {
-		detail = m.detailLines(detailW - 1)
+	treeW, infoW := m.panes()
+	var info []string
+	if infoW > 0 {
+		info = m.infoLines(infoW - 1)
 	}
 	sepStyle := m.st.border
 	if m.dragging {
@@ -107,12 +107,12 @@ func (m *Model) browserView() string {
 			line = m.renderRow(m.rows[row], row == m.cursor, treeW)
 		}
 		b.WriteString(fit(line, treeW))
-		if detailW > 0 {
+		if infoW > 0 {
 			d := ""
-			if i < len(detail) {
-				d = detail[i]
+			if i < len(info) {
+				d = info[i]
 			}
-			b.WriteString(sep + " " + fit(d, detailW-1))
+			b.WriteString(sep + " " + fit(d, infoW-1))
 		}
 		b.WriteByte('\n')
 	}
@@ -190,8 +190,8 @@ func (m *Model) renderRow(n *hier.Node, selected bool, w int) string {
 	return m.st.guide.Render(g) + m.st.label.Render(mk) + name.Render(n.Name) + m.st.module.Render(mod)
 }
 
-// detailLines describes the node under the cursor for the right-hand pane.
-func (m *Model) detailLines(w int) []string {
+// infoLines describes the node under the cursor for the right-hand pane.
+func (m *Model) infoLines(w int) []string {
 	n := m.current()
 	if n == nil {
 		return nil

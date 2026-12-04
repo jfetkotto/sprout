@@ -273,10 +273,10 @@ func TestView(t *testing.T) {
 			t.Errorf("view lacks %q:\n%s", want, out)
 		}
 	}
-	// Narrow terminals drop the detail pane.
+	// Narrow terminals drop the info pane.
 	m.Update(tea.WindowSizeMsg{Width: 40, Height: 10})
 	if out := m.View().Content; strings.Contains(out, "parameters") {
-		t.Errorf("narrow view has a detail pane:\n%s", out)
+		t.Errorf("narrow view has a info pane:\n%s", out)
 	}
 }
 
@@ -372,26 +372,26 @@ func TestLoadingViewCentred(t *testing.T) {
 }
 
 func TestResizeKeys(t *testing.T) {
-	m := newModel(t) // 100 wide: the detail pane starts at 40
+	m := newModel(t) // 100 wide: the info pane starts at 40
 	_, d := m.panes()
 	if d != 40 {
-		t.Fatalf("default detail width %d, want 40", d)
+		t.Fatalf("default info width %d, want 40", d)
 	}
 	keys(m, "<ctrl+w>>")
 	if _, got := m.panes(); got != 39 {
-		t.Errorf("ctrl-w >: detail %d, want 39", got)
+		t.Errorf("ctrl-w >: info %d, want 39", got)
 	}
 	keys(m, "10<ctrl+w><lt>")
 	if _, got := m.panes(); got != 49 {
-		t.Errorf("10 ctrl-w <: detail %d, want 49", got)
+		t.Errorf("10 ctrl-w <: info %d, want 49", got)
 	}
 	keys(m, "99<ctrl+w><lt>")
 	if tr, got := m.panes(); tr != minPane || got != 100-1-minPane {
-		t.Errorf("ctrl-w < past the limit: tree %d, detail %d", tr, got)
+		t.Errorf("ctrl-w < past the limit: tree %d, info %d", tr, got)
 	}
 	keys(m, "<ctrl+w>=")
 	if _, got := m.panes(); got != 40 {
-		t.Errorf("ctrl-w =: detail %d, want the default 40", got)
+		t.Errorf("ctrl-w =: info %d, want the default 40", got)
 	}
 	// The chord does not move the cursor or leave a pending key.
 	at(t, m, "top")
@@ -409,7 +409,7 @@ func TestDragDivider(t *testing.T) {
 	}
 	m.Update(tea.MouseMotionMsg{X: 40, Y: 3, Button: tea.MouseLeft})
 	if tr, d := m.panes(); tr != 40 || d != 59 {
-		t.Errorf("after drag to 40: tree %d, detail %d", tr, d)
+		t.Errorf("after drag to 40: tree %d, info %d", tr, d)
 	}
 	m.Update(tea.MouseMotionMsg{X: 2, Y: 3, Button: tea.MouseLeft})
 	if tr, _ := m.panes(); tr != minPane {
@@ -450,7 +450,7 @@ func TestClickAndWheel(t *testing.T) {
 	}
 	click(5, 15) // below the last row
 	at(t, m, "top.g[1]")
-	click(80, 0) // in the detail pane
+	click(80, 0) // in the info pane
 	at(t, m, "top.g[1]")
 	m.Update(tea.MouseClickMsg{X: 5, Y: 0, Button: tea.MouseRight}) // only the left button
 	at(t, m, "top.g[1]")
@@ -479,10 +479,10 @@ func TestMouseModeOnlyWhenLoaded(t *testing.T) {
 
 func TestToggleInfoPane(t *testing.T) {
 	m := newModel(t)
-	keys(m, "<ctrl+w>>") // detail 39
+	keys(m, "<ctrl+w>>") // info 39
 	keys(m, "i")
 	if tr, d := m.panes(); tr != 100 || d != 0 {
-		t.Fatalf("hidden: tree %d, detail %d", tr, d)
+		t.Fatalf("hidden: tree %d, info %d", tr, d)
 	}
 	if out := m.View().Content; strings.Contains(out, "│ ") || strings.Contains(out, "children") {
 		t.Errorf("hidden pane still drawn:\n%s", out)
@@ -490,7 +490,7 @@ func TestToggleInfoPane(t *testing.T) {
 	keys(m, "<ctrl+w><lt>") // nothing to resize
 	keys(m, "i")
 	if _, d := m.panes(); d != 39 {
-		t.Errorf("shown again: detail %d, want the width it had (39)", d)
+		t.Errorf("shown again: info %d, want the width it had (39)", d)
 	}
 	if !strings.Contains(m.View().Content, "children") {
 		t.Error("shown pane not drawn")
@@ -505,23 +505,23 @@ func TestToggleInfoPane(t *testing.T) {
 
 func TestStartHidden(t *testing.T) {
 	cfg := config.Default()
-	cfg.Layout.ShowDetail = false
+	cfg.Layout.ShowInfo = false
 	m := newModelWith(t, cfg)
 	if _, d := m.panes(); d != 0 {
-		t.Fatalf("show_detail false: detail %d, want hidden", d)
+		t.Fatalf("show_info false: info %d, want hidden", d)
 	}
 	keys(m, "i")
 	if _, d := m.panes(); d != 40 {
-		t.Errorf("i: detail %d, want 40", d)
+		t.Errorf("i: info %d, want 40", d)
 	}
 }
 
-func TestConfiguredDetailWidth(t *testing.T) {
+func TestConfiguredInfoWidth(t *testing.T) {
 	cfg := config.Default()
-	cfg.Layout.DetailWidth = 30
+	cfg.Layout.InfoWidth = 30
 	m := New(design.Options{}, cfg)
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
 	if tr, d := m.panes(); tr != 69 || d != 30 {
-		t.Errorf("tree %d, detail %d, want 69 and 30", tr, d)
+		t.Errorf("tree %d, info %d, want 69 and 30", tr, d)
 	}
 }

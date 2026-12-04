@@ -96,9 +96,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	case "end":
 		m.moveTo(len(m.rows) - 1)
 	case "i":
-		m.hideDetail = !m.hideDetail
-		if !m.hideDetail && m.width < detailMinWidth {
-			m.say(fmt.Sprintf("The info pane needs a terminal at least %d columns wide", detailMinWidth), true)
+		m.hideInfo = !m.hideInfo
+		if !m.hideInfo && m.width < infoMinWidth {
+			m.say(fmt.Sprintf("The info pane needs a terminal at least %d columns wide", infoMinWidth), true)
 		}
 	case "/":
 		m.startSearch(1)
@@ -149,7 +149,7 @@ func (m *Model) chord(c string, n int) {
 		m.ensureVisible()
 	case "ctrl+w>", "ctrl+w<", "ctrl+w=":
 		// As in vim, ctrl-w > widens the current window, the tree, so it
-		// narrows the detail pane. There is nothing to resize while the pane
+		// narrows the info pane. There is nothing to resize while the pane
 		// is hidden.
 		_, d := m.panes()
 		if d == 0 {
@@ -157,11 +157,11 @@ func (m *Model) chord(c string, n int) {
 		}
 		switch c[len(c)-1] {
 		case '>':
-			m.setDetailWidth(d - n)
+			m.setInfoWidth(d - n)
 		case '<':
-			m.setDetailWidth(d + n)
+			m.setInfoWidth(d + n)
 		case '=':
-			m.detailW = 0
+			m.infoW = 0
 		}
 	}
 }
@@ -169,7 +169,7 @@ func (m *Model) chord(c string, n int) {
 // mouse handles the mouse: drag the divider to resize the panes, click a
 // row to select it and open or close it, and scroll with the wheel.
 func (m *Model) mouse(msg tea.Msg) {
-	treeW, detailW := m.panes()
+	treeW, infoW := m.panes()
 	h := m.treeHeight()
 	switch msg := msg.(type) {
 	case tea.MouseClickMsg:
@@ -178,7 +178,7 @@ func (m *Model) mouse(msg tea.Msg) {
 		}
 		// The divider is one column wide; a column either side also grabs
 		// it, as a one-cell target is hard to hit.
-		if detailW > 0 && msg.X >= treeW-1 && msg.X <= treeW+1 {
+		if infoW > 0 && msg.X >= treeW-1 && msg.X <= treeW+1 {
 			m.dragging = true
 			return
 		}
@@ -189,7 +189,7 @@ func (m *Model) mouse(msg tea.Msg) {
 		}
 	case tea.MouseMotionMsg:
 		if m.dragging {
-			m.setDetailWidth(m.width - 1 - msg.X)
+			m.setInfoWidth(m.width - 1 - msg.X)
 		}
 	case tea.MouseReleaseMsg:
 		m.dragging = false
