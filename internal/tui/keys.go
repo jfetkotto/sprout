@@ -40,6 +40,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	if s != "esc" {
 		m.msg = ""
 	}
+	if m.win == schematicWin && m.schKey(s, n) {
+		return nil
+	}
 	h := m.treeHeight()
 
 	switch s {
@@ -132,6 +135,15 @@ func (m *Model) chord(c string, n int) {
 	if m.switchWindow(c) {
 		return
 	}
+	if m.win == schematicWin {
+		switch {
+		case c == "gg":
+			m.sch.x, m.sch.y = 0, 0
+			return
+		case c[0] == 'z':
+			return // the folds are the hierarchy's
+		}
+	}
 	switch c {
 	case "gg":
 		m.moveTo(n - 1)
@@ -204,7 +216,7 @@ func (m *Model) mouse(msg tea.Msg) {
 	case tea.MouseClickMsg:
 		if msg.Button == tea.MouseLeft && msg.Y == m.height-1 {
 			if w, ok := windowAt(msg.X); ok {
-				m.win = w
+				m.setWindow(w)
 			}
 			return
 		}
@@ -217,6 +229,12 @@ func (m *Model) mouse(msg tea.Msg) {
 			m.dragging = true
 			return
 		}
+		if m.win == schematicWin {
+			if msg.X < treeW {
+				m.schMouse(msg)
+			}
+			return
+		}
 		if row := m.offset + msg.Y; msg.X < treeW && row < len(m.rows) {
 			n := m.rows[row]
 			m.moveTo(row)
@@ -225,14 +243,20 @@ func (m *Model) mouse(msg tea.Msg) {
 	case tea.MouseMotionMsg:
 		if m.dragging {
 			m.setInfoWidth(m.width - 1 - msg.X)
+		} else if m.win == schematicWin {
+			m.schMouse(msg)
 		}
 	case tea.MouseReleaseMsg:
 		m.dragging = false
+		m.schMouse(msg)
 	case tea.MouseWheelMsg:
 		// The wheel scrolls the pane under the pointer.
 		scroll := m.scrollView
 		if infoW > 0 && msg.X > treeW {
 			scroll = m.scrollInfo
+		} else if m.win == schematicWin {
+			m.schMouse(msg)
+			return
 		}
 		switch msg.Button {
 		case tea.MouseWheelUp:

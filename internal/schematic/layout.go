@@ -138,8 +138,8 @@ type layout struct {
 	nets   map[string]*net
 	names  []string // nets in the order first seen, for stable output
 	layers [][]*node
-	// fwd and back are each net's terminals routed forward and backward,
-	// worked out by addDummies.
+	// routes are how each net is wired, worked out by addDummies; a net
+	// with nothing at one end has none.
 	routes map[string]*route
 }
 
@@ -278,7 +278,6 @@ type route struct {
 	dummies map[int]*node
 	back    []term // sinks left of or level with the driver, and stray sources
 	backSrc []term
-	lane    int // the lane row, set by place
 }
 
 // addDummies works out each net's route and reserves a row for it in each
@@ -325,8 +324,8 @@ func (l *layout) addDummies() {
 	}
 }
 
-// preds returns, for a node, the nodes in the previous column that drive
-// it, through the nets of its inputs.
+// neighbours returns the nodes wired to n in the column before it (prev
+// set) or after it.
 func (l *layout) neighbours(n *node, prev bool) []*node {
 	var out []*node
 	pins := n.in
