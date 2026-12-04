@@ -95,6 +95,11 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		m.moveTo(0)
 	case "end":
 		m.moveTo(len(m.rows) - 1)
+	case "i":
+		m.hideDetail = !m.hideDetail
+		if !m.hideDetail && m.width < detailMinWidth {
+			m.say(fmt.Sprintf("The info pane needs a terminal at least %d columns wide", detailMinWidth), true)
+		}
 	case "/":
 		m.startSearch(1)
 	case "?":
@@ -144,8 +149,12 @@ func (m *Model) chord(c string, n int) {
 		m.ensureVisible()
 	case "ctrl+w>", "ctrl+w<", "ctrl+w=":
 		// As in vim, ctrl-w > widens the current window, the tree, so it
-		// narrows the detail pane.
+		// narrows the detail pane. There is nothing to resize while the pane
+		// is hidden.
 		_, d := m.panes()
+		if d == 0 {
+			return
+		}
 		switch c[len(c)-1] {
 		case '>':
 			m.setDetailWidth(d - n)
