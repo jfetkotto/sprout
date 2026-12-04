@@ -14,6 +14,8 @@ import (
 func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
+		case "init":
+			os.Exit(cli.Init(os.Args[2:], os.Stdout, os.Stderr))
 		case "gui":
 			os.Exit(gui.Run(os.Args[2:], os.Stdout, os.Stderr))
 		case "version":

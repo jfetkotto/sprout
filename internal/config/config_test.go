@@ -3,8 +3,11 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 func write(t *testing.T, body string) string {
@@ -94,6 +97,39 @@ func TestShowInfo(t *testing.T) {
 	cfg, err = Load(write(t, "layout:\n  show_info: false\n"), true)
 	if err != nil || cfg.Layout.ShowInfo {
 		t.Errorf("show_info: false: %+v, %v", cfg.Layout, err)
+	}
+}
+
+func TestDefaultFile(t *testing.T) {
+	path := write(t, string(DefaultFile))
+	cfg, err := Load(path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(cfg, Default()) {
+		t.Errorf("default.yaml differs from Default:\n%+v\n%+v", cfg, Default())
+	}
+	// Every setting is spelt out, so the file shows what can be set.
+	var want, got map[string]map[string]any
+	out, err := yaml.Marshal(Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := yaml.Unmarshal(out, &want); err != nil {
+		t.Fatal(err)
+	}
+	if err := yaml.Unmarshal(DefaultFile, &got); err != nil {
+		t.Fatal(err)
+	}
+	for section, keys := range want {
+		for k := range keys {
+			if _, ok := got[section][k]; !ok {
+				t.Errorf("default.yaml lacks %s.%s", section, k)
+			}
+		}
+	}
+	if !strings.Contains(string(DefaultFile), "whimsical_loading: false") {
+		t.Error("default.yaml should turn whimsical_loading off")
 	}
 }
 

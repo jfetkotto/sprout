@@ -23,7 +23,8 @@ sprout -f filelists/soc.f --top soc_top
 | `--config file` | settings file (default `~/.config/sprout/config.yaml`) |
 
 Source files can also be named directly after the flags. `sprout version`
-prints the version.
+prints the version, and `sprout init` writes the default settings file (see
+Configuration).
 
 The design loads in the background (about a second for 16,000 files) behind
 a line of progress text; `q`, `esc` or `ctrl-c` quits. When it is ready the
@@ -109,8 +110,10 @@ in iTerm2 and Terminal.app).
 ## Configuration
 
 `~/.config/sprout/config.yaml` (or `$XDG_CONFIG_HOME/sprout/config.yaml`) sets
-the colours and the starting layout. Every key is optional; these are the
-defaults:
+the colours and the starting layout. `sprout init` writes it with every
+default spelt out, ready to edit; it leaves an existing file alone unless
+given `--force`, and `--config file` writes somewhere else. Every key is
+optional; these are the defaults:
 
 ```yaml
 theme:
