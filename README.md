@@ -1,5 +1,7 @@
 # sprout
 
+<p align="center"><img src="docs/scene.svg" alt="The loading screen: a pixel-art tree with the sun, clouds and birds" width="512"></p>
+
 **S**tructural **P**arser for **R**TL **O**rganisation and **U**PF **T**opology.
 
 sprout browses the elaborated instance hierarchy of a SystemVerilog design
@@ -72,6 +74,7 @@ Helix shows its key hints.
 | `ctrl-w >` `ctrl-w <` | widen, narrow the tree pane (`10 ctrl-w >` moves the divider ten columns) |
 | `ctrl-w =` | put the divider back where it started |
 | `esc` | clear search highlights and the message; in the prompt, cancel it. `n` and `N` still repeat the last search |
+| `gh` `gs` | go to the hierarchy, schematic window |
 | `space` | show these keys in a popup (`j` `k` scroll it; `space`, `esc` or `q` close it) |
 | `q`, `ctrl-c` | quit |
 
@@ -99,6 +102,71 @@ give the tree the full width, and `i` again to bring it back. When it holds
 more than fits, `J` and `K` (or the wheel over it) scroll it, and its first
 and last rows say how much is out of view.
 
+### Windows
+
+The bottom row of the screen is a bar naming sprout's windows, with the one
+on screen highlighted. Each has a key after `g` (`gh` for the hierarchy, `gs`
+for the schematic), and clicking its name in the bar also switches to it. The
+node selected is shared between windows.
+
+### Schematic
+
+`gs` draws what the node selected in the hierarchy contains. Its ports are at
+the sides, inputs on the left and outputs on the right. Inside, instances and
+generate blocks are rectangles with their ports along their edges, registers
+are flip-flops (`D`, `Q`, the clock's `>` and an asynchronous reset `R`), and
+combinational logic is a cloud: one per `assign` and `always_comb`, and one
+per clocked process that does more than copy a signal, named `always_ff
+logic`, for the logic inside it that computes its flip-flops' `D` inputs. Signals flow from left to right, and wires run between the columns;
+feedback through a register loops back along the bottom.
+
+| Key | Action |
+|---|---|
+| `h` `j` `k` `l`, arrows | pan left, down, up, right (`10l` pans further) |
+| `ctrl-d` `ctrl-u`, `ctrl-f` `ctrl-b` | half page, page down and up |
+| `0` `$` | left, right edge |
+| `gg` `G` | top, bottom |
+| `tab` `shift-tab` | select the next, previous object; the info pane describes it |
+| `enter` | open the selected instance or block (show its schematic and select it in the hierarchy), or logic (show its gates) |
+| `backspace`, `u` | back up to the parent, or out of logic |
+| `[` `]` | go to the highlighted net's driver, or its next load |
+| `esc` | clear the selection, the highlighted net and the search highlight |
+| `/` `?` | search the drawing forward, backward |
+| `n` `N` | next, previous match |
+| `*` `#` | search for the selected instance's module, or the selected object's name |
+
+With the mouse, click to select, double-click an instance or logic to open
+it, right-click to go back up, drag to pan, and scroll with the wheel: up and down, or with shift (or a
+sideways wheel) left and right.
+
+Click a wire to highlight its net; the info pane lists what drives it and
+where it goes, and a second click on a crossing picks the other wire. Click a
+pin's name to follow its signal: an input goes to what drives it, an output
+to its loads, one after another on each click. Following crosses the
+hierarchy: an instance's pin goes down to the port inside, and a port goes up
+to the parent, on to the driver of an input or the loads of an output there.
+
+Search works as in the hierarchy (smartcase, by substring, sharing the last
+query) but within the drawing on screen: it matches instances by name or
+module, and other objects (ports, flip-flops, logic) by name; a query with a
+dot matches instances and blocks by path. Matches are highlighted, and the
+search moves through them column by column.
+
+Opening logic shows its gates: operators as small rounded boxes, `if`, `?:`
+and `case` as multiplexers (`S` is the select), and anything harder, such as a
+loop, as one box. A clocked process's asynchronous reset is left out, as it
+goes to the flip-flops' `R`. The info pane shows the source, numbered and
+coloured, as it does whenever logic is selected. A port of the gates follows back out to the cloud's pin. `i`, `J` `K`, `ctrl-w` and `space` work as in the
+hierarchy.
+
+### Mouse
+
+Drag the divider between the panes to resize them; neither pane gets
+narrower than 20 columns. Click a row to select it and open or close it, and
+scroll with the wheel: it scrolls whichever pane the pointer is over. sprout captures the mouse to do this, so to select text on screen hold
+your terminal's override key while dragging (shift in most terminals, option
+in iTerm2 and Terminal.app).
+
 ### Web browser
 
 ```sh
@@ -120,14 +188,6 @@ colours, with the same keys and mouse actions, except that `q` does nothing
 tab, so drag the divider to resize the panes there. The server answers only
 requests addressed to `localhost`, unless `--addr` names another interface,
 so other web sites cannot read the design through your browser.
-
-### Mouse
-
-Drag the divider between the panes to resize them; neither pane gets
-narrower than 20 columns. Click a row to select it and open or close it, and
-scroll with the wheel: it scrolls whichever pane the pointer is over. sprout captures the mouse to do this, so to select text on screen hold
-your terminal's override key while dragging (shift in most terminals, option
-in iTerm2 and Terminal.app).
 
 ## Configuration
 
@@ -185,6 +245,7 @@ silently ignored.
 | `internal/design` | file lists, parsing and elaboration through svparse's public packages |
 | `internal/hier` | sprout's own hierarchy model, independent of svparse types; UPF data will attach here |
 | `internal/config` | `config.yaml` |
+| `internal/schematic` | lays out a node's netlist as a schematic with routed wires |
 | `internal/tui` | the bubbletea browser |
 | `internal/gui` | the web browser: an HTTP server and an embedded page |
 
@@ -195,6 +256,11 @@ go build ./... && go vet ./... && go test -race ./... && test -z "$(gofmt -l .)"
 go run . -f ../minisoc/filelists/soc.f --top soc_top    # small hand-written SoC
 go run . -f ../demosoc/filelists/soc.f --top soc_top    # 69,000-instance stress test
 ```
+
+The picture at the top, `docs/scene.svg`, is drawn by the loading screen's
+own code, and a test fails if it falls out of step. After changing the scene
+or its default colours, redraw it with
+`go test ./internal/tui -run TestSceneSVG -update`.
 
 ## Licence
 

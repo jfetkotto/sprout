@@ -58,6 +58,13 @@ type Model struct {
 
 	width, height int
 
+	// win is the window on screen; see windows.
+	win windowID
+	// sch is the schematic window's state.
+	sch schState
+	// srcFiles caches source files read for the info pane, by path.
+	srcFiles map[string][]string
+
 	// infoW is the info pane's width as the user set it; 0 sizes it from
 	// the terminal. dragging is true while the divider is held with the mouse.
 	infoW    int
@@ -67,7 +74,7 @@ type Model struct {
 	// infoOffset scrolls the info pane; infoFor is the node it was scrolled
 	// on, so moving to another node starts that node's info at the top.
 	infoOffset int
-	infoFor    *hier.Node
+	infoFor    infoKey
 
 	// Key state: a count typed before a command ("5j"), and the first key
 	// of a two-key command ("g", "z") with the count that preceded it.
@@ -99,6 +106,7 @@ func New(opts design.Options, cfg config.Config) *Model {
 		st:        newStyles(cfg.Theme, cfg.Loading.Colours),
 		loading:   true,
 		searchDir: 1,
+		sch:       schState{sel: -1, lastObj: -1},
 		infoW:     cfg.Layout.InfoWidth,
 		whimsical: cfg.Loading.WhimsicalLoading,
 		hideInfo:  !cfg.Layout.ShowInfo,
@@ -191,7 +199,6 @@ func (m *Model) loadingKey(k tea.KeyPressMsg) tea.Cmd {
 func (m *Model) finishLoading(msg loadedMsg) {
 	m.loaded = nil
 	m.setTree(msg.tree)
-	m.say("Press space for the list of keys", false)
 	m.files = len(msg.res.Files)
 	m.errCount, m.warnings = msg.res.Counts()
 	m.loadTime = msg.took
@@ -253,8 +260,10 @@ func (m *Model) rebuild() {
 	m.ensureVisible()
 }
 
+// treeHeight is the rows a window's body has: all but the status line and
+// the window bar.
 func (m *Model) treeHeight() int {
-	return max(m.height-1, 1)
+	return max(m.height-2, 1)
 }
 
 // scrollOff is the number of rows kept visible above and below the cursor.

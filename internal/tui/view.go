@@ -120,7 +120,10 @@ func (m *Model) browserView() string {
 	for i := range h {
 		row := m.offset + i
 		line := ""
-		if row < len(m.rows) {
+		switch {
+		case m.win == schematicWin:
+			line = m.schRow(i, treeW)
+		case row < len(m.rows):
 			line = m.renderRow(m.rows[row], row == m.cursor, treeW)
 		}
 		b.WriteString(fit(line, treeW))
@@ -136,6 +139,8 @@ func (m *Model) browserView() string {
 		b.WriteByte('\n')
 	}
 	b.WriteString(m.statusLine())
+	b.WriteByte('\n')
+	b.WriteString(m.windowBar())
 	return b.String()
 }
 
@@ -209,11 +214,23 @@ func (m *Model) renderRow(n *hier.Node, selected bool, w int) string {
 	return m.st.guide.Render(g) + m.st.label.Render(mk) + name.Render(n.Name) + m.st.module.Render(mod)
 }
 
-// syncInfo starts the info pane at the top when the cursor has moved to
-// another node since it was scrolled.
+// infoKey is what the info pane describes: a node, or an object of a
+// schematic.
+type infoKey struct {
+	win  windowID
+	node *hier.Node
+	obj  int
+}
+
+// syncInfo starts the info pane at the top when the selection has moved
+// since it was scrolled.
 func (m *Model) syncInfo() {
-	if cur := m.current(); cur != m.infoFor {
-		m.infoFor, m.infoOffset = cur, 0
+	k := infoKey{win: m.win, node: m.current()}
+	if m.win == schematicWin {
+		k.node, k.obj = m.sch.node, m.sch.sel
+	}
+	if k != m.infoFor {
+		m.infoFor, m.infoOffset = k, 0
 	}
 }
 
@@ -252,15 +269,20 @@ func (m *Model) infoWindow(lines []string, h int) []string {
 	return win
 }
 
-// infoLines describes the node under the cursor for the right-hand pane.
+// infoLines is the right-hand pane: what the window has selected.
 func (m *Model) infoLines(w int) []string {
-	n := m.current()
-	if n == nil {
-		return nil
+	if m.win == schematicWin {
+		return m.schInfoLines(w)
 	}
+	return m.nodeInfoLines(m.current(), w)
+}
+
+// infoKV returns a function that lays out one labelled value of the info
+// pane, w cells wide, wrapping a long value under its label.
+func (m *Model) infoKV(w int) func(k, v string) []string {
 	const labelW = 10
-	var out []string
-	kv := func(k, v string) {
+	return func(k, v string) []string {
+		var out []string
 		vw := max(w-labelW, 8)
 		for i, chunk := range wrap(v, vw) {
 			label := ""
@@ -269,7 +291,19 @@ func (m *Model) infoLines(w int) []string {
 			}
 			out = append(out, m.st.label.Render(fmt.Sprintf("%-*s", labelW, label))+chunk)
 		}
+		return out
 	}
+}
+
+// nodeInfoLines describes a node: where it is, its parameters and its
+// registers.
+func (m *Model) nodeInfoLines(n *hier.Node, w int) []string {
+	if n == nil {
+		return nil
+	}
+	var out []string
+	lines := m.infoKV(w)
+	kv := func(k, v string) { out = append(out, lines(k, v)...) }
 	nameStyle := m.st.title
 	if n.Kind == hier.Block {
 		nameStyle = nameStyle.Foreground(m.st.block.GetForeground())
@@ -346,6 +380,10 @@ func wrap(s string, w int) []string {
 	return append(out, s)
 }
 
+// helpHint is shown at the right of the status line, for anyone who does
+// not know the keys.
+const helpHint = "Press <space> for help"
+
 func (m *Model) statusLine() string {
 	st := m.st.status
 	if m.searching {
@@ -362,6 +400,9 @@ func (m *Model) statusLine() string {
 		left = m.st.statusErr.Render(" " + m.msg)
 	case m.msg != "":
 		left = st.Render(" " + m.msg)
+	case m.win == schematicWin:
+		l, _ := m.schStatus()
+		left = st.Render(" " + l)
 	case m.current() != nil:
 		left = st.Render(" " + m.current().Path)
 	}
@@ -370,7 +411,7 @@ func (m *Model) statusLine() string {
 	if pend := m.showCmd(); pend != "" {
 		right = append(right, st.Render(pend))
 	}
-	if m.query != "" && len(m.matches) > 0 {
+	if m.query != "" && len(m.matches) > 0 && m.win == hierarchyWin {
 		pos := "-"
 		if p := m.matchPos(); p > 0 {
 			pos = fmt.Sprint(p)
@@ -383,8 +424,19 @@ func (m *Model) statusLine() string {
 	if m.warnings > 0 {
 		right = append(right, m.st.statusWarn.Render(fmt.Sprintf("W%d", m.warnings)))
 	}
-	right = append(right, st.Render(fmt.Sprintf("%d/%d", m.cursor+1, len(m.rows))))
+	if m.win == schematicWin {
+		if _, r := m.schStatus(); r != "" {
+			right = append(right, st.Render(r))
+		}
+	} else {
+		right = append(right, st.Render(fmt.Sprintf("%d/%d", m.cursor+1, len(m.rows))))
+	}
 	r := strings.Join(right, st.Render("  ")) + st.Render(" ")
+	// The hint comes last, and only when it fits beside the whole of the
+	// left side: the path or message matters more.
+	if hint := m.st.status.Faint(true).Render(helpHint); ansi.StringWidth(left)+ansi.StringWidth(hint)+ansi.StringWidth(r)+2 <= m.width {
+		r = strings.TrimSuffix(r, st.Render(" ")) + st.Render("  ") + hint + st.Render(" ")
+	}
 
 	space := m.width - ansi.StringWidth(r)
 	left = fit(left, max(space, 0))

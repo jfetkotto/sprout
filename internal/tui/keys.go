@@ -40,6 +40,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	if s != "esc" {
 		m.msg = ""
 	}
+	if m.win == schematicWin && m.schKey(s, n) {
+		return nil
+	}
 	h := m.treeHeight()
 
 	switch s {
@@ -129,6 +132,18 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 // chord handles a two-key command.
 func (m *Model) chord(c string, n int) {
 	cur := m.current()
+	if m.switchWindow(c) {
+		return
+	}
+	if m.win == schematicWin {
+		switch {
+		case c == "gg":
+			m.sch.x, m.sch.y = 0, 0
+			return
+		case c[0] == 'z':
+			return // the folds are the hierarchy's
+		}
+	}
 	switch c {
 	case "gg":
 		m.moveTo(n - 1)
@@ -199,6 +214,18 @@ func (m *Model) mouse(msg tea.Msg) {
 	}
 	switch msg := msg.(type) {
 	case tea.MouseClickMsg:
+		if msg.Button == tea.MouseLeft && msg.Y == m.height-1 {
+			if w, ok := windowAt(msg.X); ok {
+				m.setWindow(w)
+			}
+			return
+		}
+		// A right click in the schematic goes up: out of logic, or to the
+		// parent.
+		if msg.Button == tea.MouseRight && m.win == schematicWin && msg.Y < h && msg.X < treeW {
+			m.schematicUp()
+			return
+		}
 		if msg.Button != tea.MouseLeft || msg.Y >= h {
 			return
 		}
@@ -206,6 +233,12 @@ func (m *Model) mouse(msg tea.Msg) {
 		// it, as a one-cell target is hard to hit.
 		if infoW > 0 && msg.X >= treeW-1 && msg.X <= treeW+1 {
 			m.dragging = true
+			return
+		}
+		if m.win == schematicWin {
+			if msg.X < treeW {
+				m.schMouse(msg)
+			}
 			return
 		}
 		if row := m.offset + msg.Y; msg.X < treeW && row < len(m.rows) {
@@ -216,14 +249,20 @@ func (m *Model) mouse(msg tea.Msg) {
 	case tea.MouseMotionMsg:
 		if m.dragging {
 			m.setInfoWidth(m.width - 1 - msg.X)
+		} else if m.win == schematicWin {
+			m.schMouse(msg)
 		}
 	case tea.MouseReleaseMsg:
 		m.dragging = false
+		m.schMouse(msg)
 	case tea.MouseWheelMsg:
 		// The wheel scrolls the pane under the pointer.
 		scroll := m.scrollView
 		if infoW > 0 && msg.X > treeW {
 			scroll = m.scrollInfo
+		} else if m.win == schematicWin {
+			m.schMouse(msg)
+			return
 		}
 		switch msg.Button {
 		case tea.MouseWheelUp:
@@ -303,6 +342,11 @@ func (m *Model) searchKey(k tea.KeyPressMsg) {
 			return
 		}
 		m.setQuery(q)
+		if m.win == schematicWin {
+			m.sch.hideMatches = false
+			m.schRepeatSearch(m.searchDir, 1)
+			return
+		}
 		m.repeatSearch(m.searchDir, 1)
 	case "esc", "ctrl+c", "ctrl+[":
 		m.searching = false
