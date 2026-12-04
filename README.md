@@ -29,7 +29,8 @@ The design loads in the background (about a second for 16,000 files) while a
 tree grows from a seed on the loading screen: the trunk rises, branches spread
 and the canopy fills in, and if elaboration is still going once it is grown,
 its leaves rustle. Behind it the sun rises, its rays twinkling, birds flap
-across the sky and a cloud drifts slowly by. On a narrower terminal the sun is left out, and one too small
+across the sky and clouds drift slowly by, the higher ones smaller and
+slower, as if further off. On a narrower terminal the sun is left out, and one too small
 for the tree shows the progress text alone. `q`, `esc` or `ctrl-c` quits at
 any point.
 
