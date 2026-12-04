@@ -138,6 +138,8 @@ func (m *Model) browserView() string {
 		b.WriteByte('\n')
 	}
 	b.WriteString(m.statusLine())
+	b.WriteByte('\n')
+	b.WriteString(m.windowBar())
 	return b.String()
 }
 

@@ -129,6 +129,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 // chord handles a two-key command.
 func (m *Model) chord(c string, n int) {
 	cur := m.current()
+	if m.switchWindow(c) {
+		return
+	}
 	switch c {
 	case "gg":
 		m.moveTo(n - 1)
@@ -199,6 +202,12 @@ func (m *Model) mouse(msg tea.Msg) {
 	}
 	switch msg := msg.(type) {
 	case tea.MouseClickMsg:
+		if msg.Button == tea.MouseLeft && msg.Y == m.height-1 {
+			if w, ok := windowAt(msg.X); ok {
+				m.win = w
+			}
+			return
+		}
 		if msg.Button != tea.MouseLeft || msg.Y >= h {
 			return
 		}
