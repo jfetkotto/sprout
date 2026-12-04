@@ -8,9 +8,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The newest 1.26 patch release, for its security fixes: go.mod's
+      # go line is only the oldest Go that builds sprout, and staticcheck
+      # 2026.2.1 cannot read packages built by Go 1.27.
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version: "1.26.x"
           check-latest: true
       - run: go build ./...
       - run: go vet ./...
