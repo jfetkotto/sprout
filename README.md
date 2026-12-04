@@ -28,8 +28,9 @@ prints the version.
 The design loads in the background (about a second for 16,000 files) while a
 tree grows from a seed on the loading screen: the trunk rises, branches spread
 and the canopy fills in, and if elaboration is still going once it is grown,
-its leaves rustle. A terminal too small for the tree shows the progress text
-alone. `q`, `esc` or `ctrl-c` quits while it loads.
+its leaves rustle. Behind it the sun rises, its rays twinkling, and birds flap
+across the sky. On a narrower terminal the sun is left out, and one too small
+for the tree shows the progress text alone. `q`, `esc` or `ctrl-c` quits while it loads.
 
 The browser normally opens as soon as the design is ready, often before the
 tree has grown. Set `loading.full_grow: true` (below) to watch it grow every
@@ -124,6 +125,9 @@ theme:
   tree_leaf: "#a6e3a1"
   tree_shade: "#5e9e63"   # leaves in shadow
   tree_ground: "#6c5b4b"
+  sky_sun: "#f9e2af"      # the sun on the loading screen
+  sky_rays: "#fab387"
+  sky_bird: "#9399b2"
 
 loading:
   full_grow: false        # true waits for the tree to finish growing
