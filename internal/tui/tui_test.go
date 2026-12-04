@@ -878,29 +878,3 @@ func TestScrollInfoShortOrHidden(t *testing.T) {
 		t.Errorf("J scrolled a hidden pane: offset %d", m.infoOffset)
 	}
 }
-
-func TestRegisterHeading(t *testing.T) {
-	r := func(clock, edge string) hier.Register { return hier.Register{Clock: clock, Edge: edge} }
-	up := r("clk", "posedge")
-	for _, c := range []struct {
-		regs  []hier.Register
-		flops int
-		want  string
-	}{
-		{[]hier.Register{up}, 8, "1 register, 8 flip-flops, clocked by ↑clk"},
-		{[]hier.Register{up}, 1, "1 register, 1 flip-flop, clocked by ↑clk"},
-		{[]hier.Register{r("clk", "negedge")}, 1, "1 register, 1 flip-flop, clocked by ↓clk"},
-		{[]hier.Register{r("clk", "edge")}, 1, "1 register, 1 flip-flop, clocked by ↕clk"},
-		{[]hier.Register{up, up, up}, 24, "3 registers, 24 flip-flops, all clocked by ↑clk"},
-		{[]hier.Register{r("clk_a", "posedge"), r("clk_b", "posedge")}, 9, "2 registers, 9 flip-flops, multi clock"},
-		// Both edges of one clock are two clockings.
-		{[]hier.Register{up, r("clk", "negedge")}, 2, "2 registers, 2 flip-flops, multi clock"},
-		// A clock that is not a plain name is not guessed at.
-		{[]hier.Register{up, r("", "posedge")}, 2, "2 registers, 2 flip-flops"},
-		{[]hier.Register{r("", "")}, 4, "1 register, 4 flip-flops"},
-	} {
-		if got := registerHeading(c.regs, c.flops); got != c.want {
-			t.Errorf("registerHeading(%v, %d) = %q, want %q", c.regs, c.flops, got, c.want)
-		}
-	}
-}

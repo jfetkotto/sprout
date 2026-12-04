@@ -2,8 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -57,7 +55,7 @@ func (m *Model) loadingView() string {
 			tops = append(tops, r.Name)
 		}
 		line = m.st.title.Render("✓") + fmt.Sprintf(" Elaborated %s: %s from %s",
-			strings.Join(tops, ", "), plural(len(l.tree.All), "instance"), plural(len(l.res.Files), "file")) +
+			strings.Join(tops, ", "), hier.Plural(len(l.tree.All), "instance"), hier.Plural(len(l.res.Files), "file")) +
 			m.st.label.Render("  (any key to start, q to quit)")
 	}
 	if m.width == 0 || m.height == 0 {
@@ -284,10 +282,10 @@ func (m *Model) infoLines(w int) []string {
 		kv(n.DefKind, m.st.module.Render(n.Module))
 	}
 	if n.File != "" {
-		kv("instance", fmt.Sprintf("%s:%d", relPath(n.File), n.Line))
+		kv("instance", fmt.Sprintf("%s:%d", hier.RelPath(n.File), n.Line))
 	}
 	if n.DefFile != "" {
-		kv("defined", fmt.Sprintf("%s:%d", relPath(n.DefFile), n.DefLine))
+		kv("defined", fmt.Sprintf("%s:%d", hier.RelPath(n.DefFile), n.DefLine))
 	}
 	kv("children", fmt.Sprint(len(n.Children)))
 	if n.Descendants != len(n.Children) {
@@ -346,23 +344,6 @@ func wrap(s string, w int) []string {
 		s = s[cut:]
 	}
 	return append(out, s)
-}
-
-// relPath shows a path relative to the working directory when it is under
-// it, which is shorter and is what a user would type.
-func relPath(p string) string {
-	wd, err := os.Getwd()
-	if err != nil {
-		return p
-	}
-	abs, err := filepath.Abs(p)
-	if err != nil {
-		return p
-	}
-	if r, err := filepath.Rel(wd, abs); err == nil && !strings.HasPrefix(r, "..") {
-		return r
-	}
-	return p
 }
 
 func (m *Model) statusLine() string {
@@ -441,16 +422,16 @@ func (m *Model) registerLines(n *hier.Node) []string {
 		return nil
 	}
 	nameW, typeW, bitsW := 0, 0, 0
-	clock, oneClock := clockLabel(regs[0]), true
+	clock, oneClock := regs[0].ClockLabel(), true
 	anyPort := false
 	for _, r := range regs {
 		anyPort = anyPort || r.Port
 		nameW = max(nameW, len(r.Name))
 		typeW = max(typeW, len(r.Type))
 		bitsW = max(bitsW, len(fmt.Sprint(r.Bits)))
-		oneClock = oneClock && clockLabel(r) == clock
+		oneClock = oneClock && r.ClockLabel() == clock
 	}
-	out := []string{"", m.st.label.Render(registerHeading(regs, n.RegisterBits()))}
+	out := []string{"", m.st.label.Render(hier.RegisterHeading(regs, n.RegisterBits()))}
 	for _, r := range regs {
 		bits := "?"
 		if r.Bits > 0 {
@@ -463,7 +444,7 @@ func (m *Model) registerLines(n *hier.Node) []string {
 		if anyPort {
 			notes += map[bool]string{true: "  port", false: "      "}[r.Port]
 		}
-		if ck := clockLabel(r); !oneClock && ck != "" {
+		if ck := r.ClockLabel(); !oneClock && ck != "" {
 			notes += "  " + ck
 		}
 		if notes = strings.TrimRight(notes, " "); notes != "" {
@@ -472,50 +453,4 @@ func (m *Model) registerLines(n *hier.Node) []string {
 		out = append(out, line)
 	}
 	return out
-}
-
-// registerHeading sums up a node's registers in words, such as
-// "3 registers, 24 flip-flops, all clocked by ↑clk". A clock and its edge
-// count as one clocking, so registers on both edges of clk are "multi
-// clock", and each row then gives its own.
-func registerHeading(regs []hier.Register, flops int) string {
-	head := plural(len(regs), "register") + ", " + plural(flops, "flip-flop")
-	var clocks []string
-	named := true
-	for _, r := range regs {
-		if ck := clockLabel(r); ck == "" {
-			named = false
-		} else if !slices.Contains(clocks, ck) {
-			clocks = append(clocks, ck)
-		}
-	}
-	switch {
-	case len(clocks) == 1 && named && len(regs) == 1:
-		head += ", clocked by " + clocks[0]
-	case len(clocks) == 1 && named:
-		head += ", all clocked by " + clocks[0]
-	case len(clocks) > 1:
-		head += ", multi clock"
-	}
-	return head
-}
-
-// edgeArrows show which edge of its clock a register is clocked on.
-var edgeArrows = map[string]string{"posedge": "↑", "negedge": "↓", "edge": "↕"}
-
-// clockLabel is a register's clock with an arrow for its edge, such as
-// "↑clk"; empty when the clock is not a plain signal name.
-func clockLabel(r hier.Register) string {
-	if r.Clock == "" {
-		return ""
-	}
-	return edgeArrows[r.Edge] + r.Clock
-}
-
-// plural is "1 register" or "3 registers".
-func plural(n int, noun string) string {
-	if n == 1 {
-		return "1 " + noun
-	}
-	return fmt.Sprintf("%d %ss", n, noun)
 }
