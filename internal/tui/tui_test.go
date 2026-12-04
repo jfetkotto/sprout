@@ -525,3 +525,116 @@ func TestConfiguredInfoWidth(t *testing.T) {
 		t.Errorf("tree %d, info %d, want 69 and 30", tr, d)
 	}
 }
+
+// screen returns the view as plain text lines.
+func screen(m *Model) []string {
+	return strings.Split(ansi.Strip(m.View().Content), "\n")
+}
+
+func TestHelpPopup(t *testing.T) {
+	m := newModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 34})
+	keys(m, " ")
+	if !m.help {
+		t.Fatal("space should open the help")
+	}
+	lines := screen(m)
+	if len(lines) != 34 {
+		t.Fatalf("view has %d lines, want 34", len(lines))
+	}
+	// Bottom right, like Helix: the box ends at the right edge, on the row
+	// above the status line, which stays visible.
+	bottom := lines[32]
+	if !strings.HasSuffix(bottom, "╯") || ansi.StringWidth(bottom) != 100 {
+		t.Errorf("box bottom not in the bottom right corner: %q", bottom)
+	}
+	if !strings.Contains(lines[33], "top") {
+		t.Errorf("status line hidden: %q", lines[33])
+	}
+	all := strings.Join(lines, "\n")
+	for _, s := range helpSections {
+		for _, k := range s.keys {
+			if !strings.Contains(all, k[1]) {
+				t.Errorf("help lacks %q", k[1])
+			}
+		}
+	}
+	if !strings.Contains(all, "─ keys ─") {
+		t.Error("box has no title")
+	}
+	// The tree still shows to the left of the box.
+	if !strings.HasPrefix(lines[0], "▾ top (top)") {
+		t.Errorf("tree hidden: %q", lines[0])
+	}
+}
+
+func TestHelpKeys(t *testing.T) {
+	m := newModel(t)
+	keys(m, " jj") // keys go to the popup, not the tree
+	at(t, m, "top")
+	if !m.help {
+		t.Fatal("j closed the help")
+	}
+	if isQuit(keys(m, "q")) || m.help {
+		t.Error("q should close the help, not quit")
+	}
+	keys(m, " <esc>")
+	if m.help {
+		t.Error("esc should close the help")
+	}
+	keys(m, "  ")
+	if m.help {
+		t.Error("space should close the help")
+	}
+	keys(m, " ")
+	m.Update(tea.MouseClickMsg{X: 5, Y: 2, Button: tea.MouseLeft})
+	if m.help || len(m.rows) != 5 {
+		t.Errorf("a click should only close the help: help %v, rows %d", m.help, len(m.rows))
+	}
+}
+
+func TestHelpLayouts(t *testing.T) {
+	m := newModel(t)
+	// Too short for one column, wide enough for two: no scrolling.
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
+	keys(m, " ")
+	all := strings.Join(screen(m), "\n")
+	if strings.Contains(all, "scroll ─") || !strings.Contains(all, "quit") || !strings.Contains(all, "down, up") {
+		t.Errorf("two-column help:\n%s", all)
+	}
+	// Too small for either: one column that scrolls, with a hint.
+	m.Update(tea.WindowSizeMsg{Width: 70, Height: 10})
+	lines := screen(m)
+	if !strings.Contains(strings.Join(lines, "\n"), "─ j k scroll ─") {
+		t.Errorf("no scroll hint:\n%s", strings.Join(lines, "\n"))
+	}
+	for _, l := range lines {
+		if strings.Contains(l, "…") {
+			t.Errorf("help truncated instead of scrolled: %q", l)
+		}
+	}
+	first := lines[1]
+	keys(m, "jjj")
+	if screen(m)[1] == first {
+		t.Error("j did not scroll the help")
+	}
+	keys(m, strings.Repeat("j", 100)) // stops at the end
+	if !strings.Contains(strings.Join(screen(m), "\n"), "quit") {
+		t.Error("scrolled past the end")
+	}
+	keys(m, strings.Repeat("k", 100))
+	if screen(m)[1] != first {
+		t.Error("k did not scroll back to the start")
+	}
+}
+
+func TestHelpHint(t *testing.T) {
+	m := newModel(t)
+	if !strings.Contains(m.msg, "space") {
+		t.Errorf("no hint about the help after loading: %q", m.msg)
+	}
+	keys(m, "j")
+	if m.msg != "" {
+		t.Errorf("hint should go with the first key: %q", m.msg)
+	}
+}

@@ -31,6 +31,9 @@ whatever elaborated; the status bar counts errors (`E`) and warnings (`W`).
 
 ## Keys
 
+Press `space` for a popup listing these keys, in the bottom right corner as
+Helix shows its key hints.
+
 | Key | Action |
 |---|---|
 | `j` `k`, arrows | down, up (`5j` moves five) |
@@ -52,6 +55,7 @@ whatever elaborated; the status bar counts errors (`E`) and warnings (`W`).
 | `ctrl-w >` `ctrl-w <` | widen, narrow the tree pane (`10 ctrl-w >` moves the divider ten columns) |
 | `ctrl-w =` | put the divider back where it started |
 | `esc` | clear search highlights and the message; in the prompt, cancel it. `n` and `N` still repeat the last search |
+| `space` | show these keys in a popup (`j` `k` scroll it; `space`, `esc` or `q` close it) |
 | `q`, `ctrl-c` | quit |
 
 A search looks through the whole tree, not only the open part, and opens
