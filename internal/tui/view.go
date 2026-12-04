@@ -417,7 +417,7 @@ func (m *Model) showCmd() string {
 
 // registerLines lists the registers of a node: the variables its own code
 // assigns in clocked processes, with this instance's widths. The clock is
-// given once when every register shares it, else on each row.
+// given once in the heading when every register shares it, else on each row.
 func (m *Model) registerLines(n *hier.Node) []string {
 	regs := n.Registers()
 	if len(regs) == 0 {
@@ -431,11 +431,7 @@ func (m *Model) registerLines(n *hier.Node) []string {
 		bitsW = max(bitsW, len(fmt.Sprint(r.Bits)))
 		oneClock = oneClock && r.Clock == clock
 	}
-	head := fmt.Sprintf("%d bits", n.RegisterBits())
-	if oneClock && clock != "" {
-		head += ", clock " + clock
-	}
-	out := []string{"", m.st.label.Render("registers") + "  " + head}
+	out := []string{"", m.st.label.Render(registerHeading(regs, n.RegisterBits()))}
 	for _, r := range regs {
 		bits := "?"
 		if r.Bits > 0 {
@@ -455,4 +451,36 @@ func (m *Model) registerLines(n *hier.Node) []string {
 		out = append(out, line)
 	}
 	return out
+}
+
+// registerHeading sums up a node's registers in words, such as
+// "3 registers, 24 flip-flops, all on clk".
+func registerHeading(regs []hier.Register, flops int) string {
+	head := plural(len(regs), "register") + ", " + plural(flops, "flip-flop")
+	var clocks []string
+	named := true
+	for _, r := range regs {
+		if r.Clock == "" {
+			named = false
+		} else if !slices.Contains(clocks, r.Clock) {
+			clocks = append(clocks, r.Clock)
+		}
+	}
+	switch {
+	case len(clocks) == 1 && named && len(regs) == 1:
+		head += ", on " + clocks[0]
+	case len(clocks) == 1 && named:
+		head += ", all on " + clocks[0]
+	case len(clocks) > 1:
+		head += fmt.Sprintf(", on %d clocks", len(clocks))
+	}
+	return head
+}
+
+// plural is "1 register" or "3 registers".
+func plural(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
 }
