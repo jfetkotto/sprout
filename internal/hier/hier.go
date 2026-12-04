@@ -76,6 +76,7 @@ type Node struct {
 	tree     *Tree
 	regs     []Register
 	regsDone bool
+	sch      *Schematic
 }
 
 // IsLast reports whether n is the last child of its parent. A top is never
