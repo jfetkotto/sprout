@@ -75,6 +75,11 @@ type Model struct {
 
 	msg      string
 	msgError bool
+
+	// help is set while the key binding popup is open; helpOffset scrolls
+	// it when it is taller than the screen.
+	help       bool
+	helpOffset int
 }
 
 // New returns a browser that will load the design described by opts.
@@ -133,6 +138,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 		m.setTree(msg.tree)
+		m.say("Press space for the list of keys", false)
 		m.files = len(msg.res.Files)
 		m.errCount, m.warnings = msg.res.Counts()
 		m.loadTime = msg.took

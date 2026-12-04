@@ -19,6 +19,10 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	s := k.String()
+	if m.help {
+		m.helpKey(s)
+		return nil
+	}
 
 	if m.pending != "" {
 		p, n := m.pending, m.pendingCount
@@ -95,6 +99,8 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		m.moveTo(0)
 	case "end":
 		m.moveTo(len(m.rows) - 1)
+	case "space":
+		m.help, m.helpOffset = true, 0
 	case "i":
 		m.hideInfo = !m.hideInfo
 		if !m.hideInfo && m.width < infoMinWidth {
@@ -171,6 +177,21 @@ func (m *Model) chord(c string, n int) {
 func (m *Model) mouse(msg tea.Msg) {
 	treeW, infoW := m.panes()
 	h := m.treeHeight()
+	if m.help {
+		// The popup covers the browser: a click closes it, and the wheel
+		// scrolls it.
+		switch msg := msg.(type) {
+		case tea.MouseClickMsg:
+			m.help = false
+		case tea.MouseWheelMsg:
+			if msg.Button == tea.MouseWheelUp {
+				m.helpOffset--
+			} else if msg.Button == tea.MouseWheelDown {
+				m.helpOffset++
+			}
+		}
+		return
+	}
 	switch msg := msg.(type) {
 	case tea.MouseClickMsg:
 		if msg.Button != tea.MouseLeft || msg.Y >= h {

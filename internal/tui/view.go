@@ -18,9 +18,12 @@ var spinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "
 // View draws the screen.
 func (m *Model) View() tea.View {
 	var v tea.View
-	if m.loading {
+	switch {
+	case m.loading:
 		v = tea.NewView(m.loadingView())
-	} else {
+	case m.help && m.width > 0:
+		v = tea.NewView(m.overlayHelp(m.browserView()))
+	default:
 		v = tea.NewView(m.browserView())
 	}
 	v.AltScreen = true
