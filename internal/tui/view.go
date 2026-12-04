@@ -424,12 +424,14 @@ func (m *Model) registerLines(n *hier.Node) []string {
 		return nil
 	}
 	nameW, typeW, bitsW := 0, 0, 0
-	clock, oneClock := regs[0].Clock, true
+	clock, oneClock := clockLabel(regs[0]), true
+	anyPort := false
 	for _, r := range regs {
+		anyPort = anyPort || r.Port
 		nameW = max(nameW, len(r.Name))
 		typeW = max(typeW, len(r.Type))
 		bitsW = max(bitsW, len(fmt.Sprint(r.Bits)))
-		oneClock = oneClock && r.Clock == clock
+		oneClock = oneClock && clockLabel(r) == clock
 	}
 	out := []string{"", m.st.label.Render(registerHeading(regs, n.RegisterBits()))}
 	for _, r := range regs {
@@ -438,15 +440,17 @@ func (m *Model) registerLines(n *hier.Node) []string {
 			bits = fmt.Sprint(r.Bits)
 		}
 		line := fmt.Sprintf("  %-*s %s %*s", nameW, r.Name, m.st.param.Render(fmt.Sprintf("%-*s", typeW, r.Type)), bitsW, bits)
-		var notes []string
-		if r.Port {
-			notes = append(notes, "port")
+		// port and the clock are columns of their own, so the clocks line
+		// up whether or not a row is a port.
+		notes := ""
+		if anyPort {
+			notes += map[bool]string{true: "  port", false: "      "}[r.Port]
 		}
-		if !oneClock && r.Clock != "" {
-			notes = append(notes, "@"+r.Clock)
+		if ck := clockLabel(r); !oneClock && ck != "" {
+			notes += "  " + ck
 		}
-		if len(notes) > 0 {
-			line += m.st.label.Render("  " + strings.Join(notes, " "))
+		if notes = strings.TrimRight(notes, " "); notes != "" {
+			line += m.st.label.Render(notes)
 		}
 		out = append(out, line)
 	}
@@ -454,27 +458,41 @@ func (m *Model) registerLines(n *hier.Node) []string {
 }
 
 // registerHeading sums up a node's registers in words, such as
-// "3 registers, 24 flip-flops, all on clk".
+// "3 registers, 24 flip-flops, all clocked by ↑clk". A clock and its edge
+// count as one clocking, so registers on both edges of clk are "multi
+// clock", and each row then gives its own.
 func registerHeading(regs []hier.Register, flops int) string {
 	head := plural(len(regs), "register") + ", " + plural(flops, "flip-flop")
 	var clocks []string
 	named := true
 	for _, r := range regs {
-		if r.Clock == "" {
+		if ck := clockLabel(r); ck == "" {
 			named = false
-		} else if !slices.Contains(clocks, r.Clock) {
-			clocks = append(clocks, r.Clock)
+		} else if !slices.Contains(clocks, ck) {
+			clocks = append(clocks, ck)
 		}
 	}
 	switch {
 	case len(clocks) == 1 && named && len(regs) == 1:
-		head += ", on " + clocks[0]
+		head += ", clocked by " + clocks[0]
 	case len(clocks) == 1 && named:
-		head += ", all on " + clocks[0]
+		head += ", all clocked by " + clocks[0]
 	case len(clocks) > 1:
-		head += fmt.Sprintf(", on %d clocks", len(clocks))
+		head += ", multi clock"
 	}
 	return head
+}
+
+// edgeArrows show which edge of its clock a register is clocked on.
+var edgeArrows = map[string]string{"posedge": "↑", "negedge": "↓", "edge": "↕"}
+
+// clockLabel is a register's clock with an arrow for its edge, such as
+// "↑clk"; empty when the clock is not a plain signal name.
+func clockLabel(r hier.Register) string {
+	if r.Clock == "" {
+		return ""
+	}
+	return edgeArrows[r.Edge] + r.Clock
 }
 
 // plural is "1 register" or "3 registers".
