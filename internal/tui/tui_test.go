@@ -312,8 +312,11 @@ func TestLoading(t *testing.T) {
 	if out := m.View().Content; !strings.Contains(out, "Elaborating soc_top") {
 		t.Errorf("loading view = %q", out)
 	}
-	if _, cmd := m.Update(press("q")); isQuit(cmd) || !m.loading {
-		t.Error("q should not quit while loading, nor end the loading")
+	if _, cmd := m.Update(press("j")); isQuit(cmd) || !m.loading {
+		t.Error("j should neither quit nor end the loading")
+	}
+	if _, cmd := m.Update(press("q")); !isQuit(cmd) {
+		t.Error("q should quit while loading")
 	}
 	if _, cmd := m.Update(press("esc")); !isQuit(cmd) {
 		t.Error("esc should quit while loading")
@@ -404,7 +407,7 @@ func TestFullGrowWaitsForTree(t *testing.T) {
 	// Before the design is ready, a key stops the wait for when it is.
 	m = New(design.Options{}, config.Default())
 	m.fullGrow = true
-	m.Update(press("q"))
+	m.Update(press("j"))
 	if m.fullGrow || !m.loading {
 		t.Fatal("a key before loading should only stop the wait")
 	}
@@ -412,12 +415,14 @@ func TestFullGrowWaitsForTree(t *testing.T) {
 	if m.loading {
 		t.Error("after a skip, the design should show as soon as it loads")
 	}
-	// esc quits while waiting.
-	m = New(design.Options{}, config.Default())
-	m.fullGrow = true
-	m.Update(loaded)
-	if _, cmd := m.Update(press("esc")); !isQuit(cmd) {
-		t.Error("esc should quit while waiting for the tree")
+	// esc and q quit while waiting.
+	for _, k := range []string{"esc", "q"} {
+		m = New(design.Options{}, config.Default())
+		m.fullGrow = true
+		m.Update(loaded)
+		if _, cmd := m.Update(press(k)); !isQuit(cmd) {
+			t.Errorf("%s should quit while waiting for the tree", k)
+		}
 	}
 
 	// A design that loads after the tree has grown shows at once.

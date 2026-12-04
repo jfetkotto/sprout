@@ -29,11 +29,11 @@ The design loads in the background (about a second for 16,000 files) while a
 tree grows from a seed on the loading screen: the trunk rises, branches spread
 and the canopy fills in, and if elaboration is still going once it is grown,
 its leaves rustle. A terminal too small for the tree shows the progress text
-alone. `esc` (or `ctrl-c`) quits while it loads.
+alone. `q`, `esc` or `ctrl-c` quits while it loads.
 
 The browser normally opens as soon as the design is ready, often before the
 tree has grown. Set `loading.full_grow: true` (below) to watch it grow every
-time; any key but `esc` then skips the wait. svparse is error-tolerant, so a design with errors still shows
+time; any key but `q` and `esc` then skips the wait. svparse is error-tolerant, so a design with errors still shows
 whatever elaborated; the status bar counts errors (`E`) and warnings (`W`).
 
 ## Keys
