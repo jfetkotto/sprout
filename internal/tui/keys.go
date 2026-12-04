@@ -140,6 +140,13 @@ func (m *Model) chord(c string, n int) {
 		case c == "gg":
 			m.sch.x, m.sch.y = 0, 0
 			return
+		case c == "gd":
+			if m.sch.net < 0 {
+				m.say("Click a wire or a pin to pick a net first", true)
+			} else {
+				m.jumpToDriver(m.sch.net)
+			}
+			return
 		case c[0] == 'z':
 			return // the folds are the hierarchy's
 		}

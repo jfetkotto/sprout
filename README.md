@@ -127,27 +127,33 @@ feedback through a register loops back along the bottom.
 | `0` `$` | left, right edge |
 | `gg` `G` | top, bottom |
 | `tab` `shift-tab` | select the next, previous object; the info pane describes it |
-| `enter` | open the selected instance or block (show its schematic and select it in the hierarchy), or logic (show its gates) |
+| `enter` | open the selected instance or block (show its schematic and select it in the hierarchy), or logic (show its gates); with a pin or port highlighted, follow it |
 | `backspace`, `u` | back up to the parent, or out of logic |
-| `[` `]` | go to the highlighted net's driver, or its next load |
+| `(` `)` | highlight the selection's previous, next pin, with its net |
+| `gd` | go to the highlighted net's driver |
+| `[` `]` | go to the highlighted net's previous, next load, wrapping round |
 | `esc` | clear the selection, the highlighted net and the search highlight |
 | `/` `?` | search the drawing forward, backward |
 | `n` `N` | next, previous match |
 | `*` `#` | search for the selected instance's module, or the selected object's name |
 
 With the mouse, click to select, double-click an instance or logic to open
-it, right-click to go back up, drag to pan, and scroll with the wheel: up and down, or with shift (or a
+it (or a pin to follow it), right-click to go back up, drag to pan, and scroll with the wheel: up and down, or with shift (or a
 sideways wheel) left and right.
 
 Click a wire to highlight its net; its name is written along it, wherever
 there is room on a straight stretch of wire, and the info pane lists what
 drives it and where it goes. A second click on a crossing picks the other
-wire. The status bar names what is selected after the module's path (an
-instance with its module, or the highlighted net), shortening the path
-rather than the name when the window is narrow. Click a
-pin's name to follow its signal: an input goes to what drives it, an output
-to its loads, one after another on each click. Following crosses the
-hierarchy: an instance's pin goes down to the port inside, and a port goes up
+wire. The status bar names what is selected after the module's path (a
+pin with its net, an instance with its module, or the highlighted net),
+shortening the path rather than the name when the window is narrow.
+
+Click a pin's name, or a port, to highlight it and light its net; `gd` then
+goes to the net's driver and `]` and `[` step through its loads, each with
+the pin the net arrives at highlighted, so you can walk a net from end to
+end. Double-click a pin (or press `enter` on it) to follow its signal: an
+input goes to what drives it, an output to its first load. Following crosses
+the hierarchy: an instance's pin goes down to the port inside, and a port goes up
 to the parent, on to the driver of an input or the loads of an output there.
 
 Search works as in the hierarchy (smartcase, by substring, sharing the last

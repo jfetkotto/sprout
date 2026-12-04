@@ -271,6 +271,26 @@ func objectNamed(t *testing.T, m *Model, name string) int {
 
 // clickPin clicks pin (as Glyph.Pin counts it) of the object called name,
 // or the object itself for a port with pin 0, scrolling it into view first.
+// followPin double-clicks a pin of object name, which follows it.
+func followPin(t *testing.T, m *Model, name string, pin int) {
+	t.Helper()
+	clickPin(t, m, name, pin)
+	at := m.sch.lastObj
+	x, y := m.sch.x, m.sch.y
+	d := m.drawing()
+	o := d.Objects[at]
+	for gy := o.Y; gy < o.Y+o.H; gy++ {
+		for gx := o.X; gx < o.X+o.W; gx++ {
+			if g := d.At(gx, gy); g.Pin == pin && (pin != 0 || g.Class != 0) {
+				m.Update(tea.MouseClickMsg{X: gx - x, Y: gy - y, Button: tea.MouseLeft})
+				m.Update(tea.MouseReleaseMsg{X: gx - x, Y: gy - y, Button: tea.MouseLeft})
+				return
+			}
+		}
+	}
+}
+
+// clickPin clicks a pin of object name once, which highlights it.
 func clickPin(t *testing.T, m *Model, name string, pin int) {
 	t.Helper()
 	i := objectNamed(t, m, name)
@@ -281,6 +301,7 @@ func clickPin(t *testing.T, m *Model, name string, pin int) {
 	for y := o.Y; y < o.Y+o.H; y++ {
 		for x := o.X; x < o.X+o.W; x++ {
 			if g := d.At(x, y); g.Pin == pin && (pin != 0 || g.Class != 0) {
+				m.sch.lastObj = -1 // never a double click with an earlier one
 				m.Update(tea.MouseClickMsg{X: x - m.sch.x, Y: y - m.sch.y, Button: tea.MouseLeft})
 				m.Update(tea.MouseReleaseMsg{X: x - m.sch.x, Y: y - m.sch.y, Button: tea.MouseLeft})
 				return
@@ -336,34 +357,95 @@ func TestClickWire(t *testing.T) {
 
 func TestFollowWithinDrawing(t *testing.T) {
 	m := schModel(t, 200, 40)
-	// held's D comes from count's Q.
+	d := m.drawing()
+	// A click on held's D highlights the pin and its net, count.
 	clickPin(t, m, "held", 1)
-	if selectedName(m) != "count" || m.drawing().Nets[m.sch.net].Name != "count" {
-		t.Errorf("D of held: selected %q, net %d", selectedName(m), m.sch.net)
+	if selectedName(m) != "held" || m.sch.pin != 1 || d.Nets[m.sch.net].Name != "count" {
+		t.Fatalf("click D of held: on %q pin %d net %d", selectedName(m), m.sch.pin, m.sch.net)
 	}
-	// count's Q goes to several places, one after another.
-	clickPin(t, m, "count", -1)
-	first := selectedName(m)
-	clickPin(t, m, "count", -1)
-	second := selectedName(m)
-	if first == "" || first == second {
-		t.Errorf("Q of count: %q then %q", first, second)
+	// The pin is drawn highlighted.
+	o := d.Objects[m.sch.sel]
+	lit := false
+	for y := o.Y; y < o.Y+o.H; y++ {
+		for x := o.X; x < o.X+o.W; x++ {
+			if d.At(x, y).Pin == 1 && strings.Contains(m.schRow(y-m.sch.y, 200), "\x1b[") {
+				lit = true
+			}
+		}
 	}
-	// ] and [ do the same from the keyboard.
+	if !lit {
+		t.Error("the pin is not drawn highlighted")
+	}
+	if l, _ := m.schStatus(); !strings.HasSuffix(l, " › held.D (net count)") {
+		t.Errorf("status %q", l)
+	}
+	// gd goes to the driver: count's Q.
+	keys(m, "gd")
+	if selectedName(m) != "count" || m.sch.pin != -1 {
+		t.Errorf("gd: on %q pin %d", selectedName(m), m.sch.pin)
+	}
+	// ] steps through the loads, each with its pin, and [ steps back.
+	n := d.Nets[m.sch.net]
+	if len(n.Loads) < 3 {
+		t.Fatalf("count has loads %v", n.Loads)
+	}
+	var seen []int
+	for range n.Loads {
+		keys(m, "]")
+		seen = append(seen, m.sch.load)
+		if e := n.Loads[m.sch.load]; m.sch.sel != e.Obj {
+			t.Errorf("] load %d: on %q", m.sch.load, selectedName(m))
+		}
+	}
+	for i, k := range seen {
+		if k != i {
+			t.Errorf("] went %v", seen)
+			break
+		}
+	}
 	keys(m, "]")
-	if selectedName(m) == second {
-		t.Error("] did not move on")
+	if m.sch.load != 0 {
+		t.Errorf("] did not wrap: %d", m.sch.load)
 	}
 	keys(m, "[")
+	if m.sch.load != len(n.Loads)-1 {
+		t.Errorf("[ did not wrap back: %d", m.sch.load)
+	}
+	// From a load's pin, ] goes on to the load after it.
+	clickPin(t, m, "held", 1)
+	k := m.sch.load
+	keys(m, "]")
+	if m.sch.load != (k+1)%len(n.Loads) {
+		t.Errorf("] from held.D: load %d after %d", m.sch.load, k)
+	}
+	// A double click follows: held's D to count's Q.
+	followPin(t, m, "held", 1)
 	if selectedName(m) != "count" {
-		t.Errorf("[ selected %q, want count", selectedName(m))
+		t.Errorf("double click D of held: on %q", selectedName(m))
+	}
+	// ( and ) step through a selection's pins, inputs then outputs.
+	selectNamed(t, m, "held")
+	keys(m, ")")
+	if m.sch.pin != 1 {
+		t.Errorf(") pin %d", m.sch.pin)
+	}
+	keys(m, "(")
+	c := d.Objects[m.sch.sel].Cell
+	if len(c.Out) == 0 || m.sch.pin != -len(c.Out) {
+		t.Errorf("( wrapped to pin %d", m.sch.pin)
+	}
+	// enter follows a highlighted pin.
+	selectNamed(t, m, "held")
+	keys(m, ")<enter>")
+	if selectedName(m) != "count" {
+		t.Errorf("enter on D of held: on %q", selectedName(m))
 	}
 }
 
 func TestFollowAcrossHierarchy(t *testing.T) {
 	m := schModel(t, 200, 40)
 	// u_buf's a pin goes down to its port a.
-	clickPin(t, m, "u_buf", 1)
+	followPin(t, m, "u_buf", 1)
 	if m.sch.node.Path != "sch_top.u_buf" || selectedName(m) != "port a" {
 		t.Fatalf("down: in %s on %q", m.sch.node.Path, selectedName(m))
 	}
@@ -371,18 +453,18 @@ func TestFollowAcrossHierarchy(t *testing.T) {
 		t.Error("the hierarchy should follow")
 	}
 	// Port a goes back up, to what drives a there: held.
-	clickPin(t, m, "a", 0)
+	followPin(t, m, "a", 0)
 	if m.sch.node.Path != "sch_top" || selectedName(m) != "held" {
 		t.Errorf("up: in %s on %q", m.sch.node.Path, selectedName(m))
 	}
 	// An output port goes up to the loads: u_buf's y drives the top's shown.
-	clickPin(t, m, "u_buf", -1)
-	clickPin(t, m, "y", 0)
+	followPin(t, m, "u_buf", -1)
+	followPin(t, m, "y", 0)
 	if selectedName(m) != "port shown" {
 		t.Errorf("up from y: on %q", selectedName(m))
 	}
 	// A port of the top has nowhere to go.
-	clickPin(t, m, "clk", 0)
+	followPin(t, m, "clk", 0)
 	if !m.msgError || m.sch.node.Path != "sch_top" {
 		t.Errorf("top port: %q", m.msg)
 	}
@@ -415,7 +497,7 @@ func TestOpenCloud(t *testing.T) {
 		t.Errorf("info:\n%s", info)
 	}
 	// An output port follows back up, to hit's load in the node.
-	clickPin(t, m, "hit", 0)
+	followPin(t, m, "hit", 0)
 	if m.sch.cloud != nil || selectedName(m) != "port hit" {
 		t.Errorf("up from hit: cloud %v, on %q", m.sch.cloud, selectedName(m))
 	}
