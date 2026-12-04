@@ -753,3 +753,42 @@ func TestTraceDriverAcrossHierarchy(t *testing.T) {
 		t.Errorf("] on y: %s %q", m.sch.node.Path, selectedName(m))
 	}
 }
+
+func TestEnterDivesIntoCloud(t *testing.T) {
+	m := schModel(t, 200, 40)
+	// ] from count's Q reaches the assign's count pin; enter opens the
+	// assign with its port count highlighted.
+	m.showNet(m.drawing().NetNamed("count"))
+	for range 3 {
+		keys(m, "]")
+	}
+	if selectedName(m) != "assign" || m.sch.pin == 0 {
+		t.Fatalf("] reached %q pin %d", selectedName(m), m.sch.pin)
+	}
+	keys(m, "<enter>")
+	if m.sch.cloud == nil || m.sch.cloud.Name != "assign" || selectedName(m) != "port count" {
+		t.Fatalf("enter: cloud %v, on %q", m.sch.cloud, selectedName(m))
+	}
+	if d := m.drawing(); m.sch.net < 0 || d.Nets[m.sch.net].Name != "count" {
+		t.Errorf("net %d", m.sch.net)
+	}
+	// ] goes on inside, to the == that reads count.
+	keys(m, "]")
+	if o := m.selectedObject(); o == nil || o.Cell == nil || o.Cell.Label != "==" {
+		t.Errorf("] inside: on %q", selectedName(m))
+	}
+	// An output pin dives to its port: hit.
+	keys(m, "<backspace>")
+	clickPin(t, m, "assign", -1)
+	keys(m, "<enter>")
+	if m.sch.cloud == nil || selectedName(m) != "port hit" {
+		t.Errorf("enter on hit: cloud %v, on %q", m.sch.cloud, selectedName(m))
+	}
+	// On an instance's pin, enter goes into the instance through it.
+	keys(m, "<backspace>")
+	clickPin(t, m, "u_buf", 1)
+	keys(m, "<enter>")
+	if m.sch.node.Path != "sch_top.u_buf" || selectedName(m) != "port a" {
+		t.Errorf("enter on u_buf.a: %s %q", m.sch.node.Path, selectedName(m))
+	}
+}

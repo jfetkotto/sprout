@@ -128,7 +128,7 @@ feedback through a register loops back along the bottom.
 | `0` `$` | left, right edge |
 | `gg` `G` | top, bottom |
 | `tab` `shift-tab` | select the next, previous object; the info pane describes it |
-| `enter` | open the selected instance or block (show its schematic and select it in the hierarchy), or logic (show its gates); with a pin or port highlighted, follow it |
+| `enter` | open the selected instance or block (show its schematic and select it in the hierarchy), or logic (show its gates); with a pin of logic highlighted, open the logic with the pin's port highlighted inside, so `]` goes on through its gates; with another pin or port highlighted, follow it (an instance's pin goes in through its port) |
 | `backspace`, `u` | back up to the parent, or out of logic |
 | `(` `)` | highlight the selection's previous, next pin, with its net |
 | `gd` | go to what drives the highlighted net, across module edges |
