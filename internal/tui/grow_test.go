@@ -121,14 +121,32 @@ func count(p pixel, t, w int) int {
 
 func TestTreeInFrontOfSky(t *testing.T) {
 	ox := (sceneMaxW - treeW) / 2
-	for f := range 60 {
+	inFront, behind := false, false
+	for f := range 400 {
 		for y := range treeH {
 			for x := range treeW {
-				if p := tree.at(x, y, f); p != pxEmpty && sceneAt(x+ox, y, f, sceneMaxW) != p {
+				p := tree.at(x, y, f)
+				if p == pxEmpty {
+					continue
+				}
+				got := sceneAt(x+ox, y, f, sceneMaxW)
+				switch {
+				case birdAt(x+ox, y, f, sceneMaxW, true):
+					// A near bird flies across the tree.
+					if got != pxBird {
+						t.Fatalf("frame %d: a near bird is behind the tree at (%d, %d)", f, x, y)
+					}
+					inFront = true
+				case got != p:
 					t.Fatalf("frame %d: the sky covers the tree at (%d, %d)", f, x, y)
+				case birdAt(x+ox, y, f, sceneMaxW, false):
+					behind = true // a far bird, hidden by the tree
 				}
 			}
 		}
+	}
+	if !inFront || !behind {
+		t.Errorf("want birds both in front of the tree (%v) and behind it (%v)", inFront, behind)
 	}
 }
 
@@ -258,7 +276,7 @@ func TestBirdsFly(t *testing.T) {
 		var at []int
 		for y := range treeH {
 			for x := range sceneMaxW {
-				if birdAt(x, y, f, sceneMaxW) {
+				if birdAt(x, y, f, sceneMaxW, true) || birdAt(x, y, f, sceneMaxW, false) {
 					at = append(at, y*sceneMaxW+x)
 				}
 			}

@@ -8,8 +8,8 @@ import (
 
 // The loading screen's scene: the growing tree, with a sun rising behind it
 // on the right, birds flapping across the sky and clouds drifting by. Like
-// the tree it is pixel art, two pixels to a terminal cell; the tree is in
-// front, then the birds, then the clouds, which pass over the sun.
+// the tree it is pixel art, two pixels to a terminal cell. From front to
+// back: the near birds, the tree, the far birds, the clouds, the sun.
 
 const (
 	pxSun pixel = pxGround + 1 + iota
@@ -35,12 +35,15 @@ func sceneWidth(w int) int {
 // sceneAt returns what pixel (x, y) of a scene w pixels wide shows at frame
 // t.
 func sceneAt(x, y, t, w int) pixel {
+	if birdAt(x, y, t, w, true) {
+		return pxBird
+	}
 	if tx := x - (w-treeW)/2; tx >= 0 && tx < treeW {
 		if p := tree.at(tx, y, t); p != pxEmpty {
 			return p
 		}
 	}
-	if birdAt(x, y, t, w) {
+	if birdAt(x, y, t, w, false) {
 		return pxBird
 	}
 	if cloudsAt(x, y, t, w) {
@@ -81,21 +84,27 @@ func sunAt(x, y, t, w int) pixel {
 }
 
 // birds fly left to right across the sky, each at its own height, speed
-// and starting point, bobbing a little as they go.
+// and starting point, bobbing a little as they go. A bird in front flies
+// across the tree, one behind it is hidden by the canopy as it passes.
 var birds = []struct {
 	y          int
 	start, vel float64
+	front      bool
 }{
-	{3, 0, 0.9},
-	{7, 22, 0.6},
-	{4, 41, 0.75},
+	{3, 0, 0.9, true},
+	{7, 22, 0.6, false},
+	{4, 41, 0.75, true},
 }
 
-// birdAt reports whether a bird is at (x, y). A bird is three pixels in a
-// "v" with its wings up or a "^" with them down, flapping every two frames.
-func birdAt(x, y, t, w int) bool {
+// birdAt reports whether one of the birds in front of the tree (front set)
+// or behind it is at (x, y). A bird is three pixels in a "v" with its wings
+// up or a "^" with them down, flapping every two frames.
+func birdAt(x, y, t, w int, front bool) bool {
 	span := float64(w + 8) // birds fly off one side and back on the other
 	for i, b := range birds {
+		if b.front != front {
+			continue
+		}
 		bx := int(math.Mod(b.start+float64(t)*b.vel, span)) - 4
 		by := b.y + int(math.Round(math.Sin(float64(t+3*i)/5)))
 		dx, dy := x-bx, y-by
