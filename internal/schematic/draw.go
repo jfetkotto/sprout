@@ -137,7 +137,6 @@ func (c *canvas) inkWires() {
 type chanEntry struct {
 	net         string
 	left, right []leftEnd
-	rightRows   []int
 	bottom      bool
 	track       int // column offset in the channel, -1 for a straight wire
 }

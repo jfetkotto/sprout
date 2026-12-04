@@ -43,10 +43,45 @@ var helpSections = []helpSection{
 		{"J K", "scroll the info pane"},
 		{"ctrl-w > <", "widen, narrow the tree"},
 		{"ctrl-w =", "reset the split"},
-		{"gh", "the hierarchy window"},
+		{"gh gs", "hierarchy, schematic window"},
 		{"space", "this help"},
 		{"q", "quit"},
 	}},
+}
+
+// schematicHelp lists the schematic window's bindings. Keep it in step
+// with schKey in schematic.go, and with README.md.
+var schematicHelp = []helpSection{
+	{"Move", [][2]string{
+		{"h j k l", "pan left, down, up, right"},
+		{"ctrl-d ctrl-u", "half page down, up"},
+		{"ctrl-f ctrl-b", "page down, up"},
+		{"0 $", "left, right edge"},
+		{"gg G", "top, bottom"},
+	}},
+	{"Select", [][2]string{
+		{"tab shift-tab", "next, previous object"},
+		{"enter", "open an instance or block"},
+		{"backspace u", "up to the parent"},
+		{"esc", "clear the selection"},
+	}},
+	{"View", [][2]string{
+		{"i", "show or hide the info pane"},
+		{"J K", "scroll the info pane"},
+		{"ctrl-w > <", "widen, narrow the drawing"},
+		{"ctrl-w =", "reset the split"},
+		{"gh gs", "hierarchy, schematic window"},
+		{"space", "this help"},
+		{"q", "quit"},
+	}},
+}
+
+// keysHelp is the help for the window on screen.
+func (m *Model) keysHelp() []helpSection {
+	if m.win == schematicWin {
+		return schematicHelp
+	}
+	return helpSections
 }
 
 // helpColumn lays out sections one under another.
@@ -74,7 +109,7 @@ func (m *Model) helpColumn(sections []helpSection) []string {
 // otherwise two side by side if they fit in maxW columns, otherwise one
 // column to be scrolled.
 func (m *Model) helpBody(maxH, maxW int) []string {
-	one := m.helpColumn(helpSections)
+	one := m.helpColumn(m.keysHelp())
 	if len(one) <= maxH {
 		return one
 	}
@@ -95,8 +130,9 @@ func width(lines []string) int {
 
 // helpTwoColumns lays the sections out in two columns side by side.
 func (m *Model) helpTwoColumns() []string {
-	half := (len(helpSections) + 1) / 2
-	left, right := m.helpColumn(helpSections[:half]), m.helpColumn(helpSections[half:])
+	sections := m.keysHelp()
+	half := (len(sections) + 1) / 2
+	left, right := m.helpColumn(sections[:half]), m.helpColumn(sections[half:])
 	leftW := width(left)
 	out := make([]string, max(len(left), len(right)))
 	for i := range out {

@@ -72,7 +72,7 @@ Helix shows its key hints.
 | `ctrl-w >` `ctrl-w <` | widen, narrow the tree pane (`10 ctrl-w >` moves the divider ten columns) |
 | `ctrl-w =` | put the divider back where it started |
 | `esc` | clear search highlights and the message; in the prompt, cancel it. `n` and `N` still repeat the last search |
-| `gh` | go to the hierarchy window |
+| `gh` `gs` | go to the hierarchy, schematic window |
 | `space` | show these keys in a popup (`j` `k` scroll it; `space`, `esc` or `q` close it) |
 | `q`, `ctrl-c` | quit |
 
@@ -103,10 +103,36 @@ and last rows say how much is out of view.
 ### Windows
 
 The bottom row of the screen is a bar naming sprout's windows, with the one
-on screen highlighted. Each has a key after `g` (`gh` for the hierarchy), and
-clicking its name in the bar also switches to it. The node selected is shared
-between windows. For now the hierarchy is the only window; a schematic view
-is planned.
+on screen highlighted. Each has a key after `g` (`gh` for the hierarchy, `gs`
+for the schematic), and clicking its name in the bar also switches to it. The
+node selected is shared between windows.
+
+### Schematic
+
+`gs` draws what the node selected in the hierarchy contains. Its ports are at
+the sides, inputs on the left and outputs on the right. Inside, instances and
+generate blocks are rectangles with their ports along their edges, registers
+are flip-flops (`D`, `Q`, the clock's `>` and an asynchronous reset `R`), and
+combinational logic is a cloud: one per `assign` and `always_comb`, and one
+for the next-state logic of each clocked process that does more than copy a
+signal. Signals flow from left to right, and wires run between the columns;
+feedback through a register loops back along the bottom.
+
+| Key | Action |
+|---|---|
+| `h` `j` `k` `l`, arrows | pan left, down, up, right (`10l` pans further) |
+| `ctrl-d` `ctrl-u`, `ctrl-f` `ctrl-b` | half page, page down and up |
+| `0` `$` | left, right edge |
+| `gg` `G` | top, bottom |
+| `tab` `shift-tab` | select the next, previous object; the info pane describes it |
+| `enter` | open the selected instance or block: show its schematic and select it in the hierarchy |
+| `backspace`, `u` | back up to the parent |
+| `esc` | clear the selection |
+
+With the mouse, click to select, double-click an instance to open it, drag to
+pan, and scroll with the wheel: up and down, or with shift (or a sideways
+wheel) left and right. `i`, `J` `K`, `ctrl-w` and `space` work as in the
+hierarchy.
 
 ### Mouse
 
@@ -172,6 +198,7 @@ silently ignored.
 | `internal/design` | file lists, parsing and elaboration through svparse's public packages |
 | `internal/hier` | sprout's own hierarchy model, independent of svparse types; UPF data will attach here |
 | `internal/config` | `config.yaml` |
+| `internal/schematic` | lays out a node's netlist as a schematic with routed wires |
 | `internal/tui` | the bubbletea browser |
 | `internal/gui` | the future web browser interface (a stub) |
 

@@ -1,0 +1,407 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"github.com/jfetkotto/sprout/internal/hier"
+	"github.com/jfetkotto/sprout/internal/schematic"
+)
+
+// The schematic window draws what a node contains: its ports at the sides,
+// its instances as rectangles, its registers as flip-flops and its logic as
+// clouds, wired together. It shows the node selected in the hierarchy, and
+// opening an instance in it selects that instance in the hierarchy too.
+
+// schState is the schematic window's state.
+type schState struct {
+	node     *hier.Node
+	drawings map[*hier.Node]*schematic.Drawing
+	// x and y scroll the drawing; sel is the selected object, or -1.
+	x, y int
+	sel  int
+	// drag is set while the drawing is held with the mouse to pan it.
+	drag *schDrag
+	// lastClick and lastObj spot a double click.
+	lastClick time.Time
+	lastObj   int
+}
+
+type schDrag struct{ x, y, fromX, fromY int }
+
+// doubleClick is the longest gap between the clicks of a double click.
+const doubleClick = 400 * time.Millisecond
+
+// drawing returns the laid-out schematic of the node shown, laying it out
+// the first time.
+func (m *Model) drawing() *schematic.Drawing {
+	s := &m.sch
+	if s.node == nil {
+		return nil
+	}
+	if s.drawings == nil {
+		s.drawings = map[*hier.Node]*schematic.Drawing{}
+	}
+	d := s.drawings[s.node]
+	if d == nil {
+		d = schematic.Layout(s.node.Schematic())
+		s.drawings[s.node] = d
+	}
+	return d
+}
+
+// showSchematic shows n's schematic from its top left, with nothing
+// selected, unless it is already shown.
+func (m *Model) showSchematic(n *hier.Node) {
+	if n == nil || n == m.sch.node {
+		return
+	}
+	m.sch.node, m.sch.x, m.sch.y, m.sch.sel = n, 0, 0, -1
+}
+
+// openSelected opens the selected instance or block: its schematic is
+// shown, and it becomes the hierarchy's selection.
+func (m *Model) openSelected() {
+	o := m.selectedObject()
+	if o == nil || o.Cell == nil || o.Cell.Node == nil {
+		if o != nil {
+			m.say("Only instances and generate blocks open", true)
+		}
+		return
+	}
+	n := o.Cell.Node
+	m.goTo(n)
+	m.showSchematic(n)
+}
+
+// schematicUp shows the parent's schematic, with the node just left
+// selected in it.
+func (m *Model) schematicUp() {
+	from := m.sch.node
+	if from == nil || from.Parent == nil {
+		m.say("Already at the top", true)
+		return
+	}
+	m.goTo(from.Parent)
+	m.showSchematic(from.Parent)
+	for i, o := range m.drawing().Objects {
+		if o.Cell != nil && o.Cell.Node == from {
+			m.selectObject(i)
+			break
+		}
+	}
+}
+
+func (m *Model) selectedObject() *schematic.Object {
+	d := m.drawing()
+	if d == nil || m.sch.sel < 0 || m.sch.sel >= len(d.Objects) {
+		return nil
+	}
+	return &d.Objects[m.sch.sel]
+}
+
+// selectObject selects object i and scrolls it into view.
+func (m *Model) selectObject(i int) {
+	d := m.drawing()
+	if d == nil || len(d.Objects) == 0 {
+		return
+	}
+	m.sch.sel = i
+	o := d.Objects[i]
+	w, h := m.schView()
+	if o.X < m.sch.x || o.X+o.W > m.sch.x+w {
+		m.sch.x = o.X - max((w-o.W)/2, 0)
+	}
+	if o.Y < m.sch.y || o.Y+o.H > m.sch.y+h {
+		m.sch.y = o.Y - max((h-o.H)/2, 0)
+	}
+	m.panSchematic(0, 0)
+}
+
+// schView is the size of the drawing's window on screen.
+func (m *Model) schView() (w, h int) {
+	treeW, _ := m.panes()
+	return treeW, m.treeHeight()
+}
+
+// panSchematic scrolls the drawing, keeping it on screen.
+func (m *Model) panSchematic(dx, dy int) {
+	d := m.drawing()
+	if d == nil {
+		return
+	}
+	w, h := m.schView()
+	m.sch.x = min(max(m.sch.x+dx, 0), max(d.W-w, 0))
+	m.sch.y = min(max(m.sch.y+dy, 0), max(d.H-h, 0))
+}
+
+// schKey handles a key in the schematic window. It reports whether it used
+// the key; the ones it leaves (q, space, i, J, K, g and ctrl-w) work as in
+// every window.
+func (m *Model) schKey(s string, n int) bool {
+	d := m.drawing()
+	w, h := m.schView()
+	switch s {
+	case "h", "left":
+		m.panSchematic(-2*n, 0)
+	case "l", "right":
+		m.panSchematic(2*n, 0)
+	case "j", "down":
+		m.panSchematic(0, n)
+	case "k", "up":
+		m.panSchematic(0, -n)
+	case "ctrl+d":
+		m.panSchematic(0, n*max(h/2, 1))
+	case "ctrl+u":
+		m.panSchematic(0, -n*max(h/2, 1))
+	case "ctrl+f", "pgdown":
+		m.panSchematic(0, n*max(h-2, 1))
+	case "ctrl+b", "pgup":
+		m.panSchematic(0, -n*max(h-2, 1))
+	case "0", "home":
+		m.sch.x = 0
+	case "$", "end":
+		if d != nil {
+			m.sch.x = max(d.W-w, 0)
+		}
+	case "G":
+		if d != nil {
+			m.sch.y = max(d.H-h, 0)
+		}
+	case "tab", "shift+tab":
+		if d == nil || len(d.Objects) == 0 {
+			return true
+		}
+		step := n
+		if s == "shift+tab" {
+			step = -n
+		}
+		i := m.sch.sel
+		if i < 0 && step < 0 {
+			i = 0
+		}
+		m.selectObject(((i+step)%len(d.Objects) + len(d.Objects)) % len(d.Objects))
+	case "enter":
+		m.openSelected()
+	case "backspace", "u":
+		m.schematicUp()
+	case "esc":
+		m.msg = ""
+		m.sch.sel = -1
+	case "q", " ", "space", "i", "J", "K", "g", "ctrl+w":
+		return false
+	default:
+		// The hierarchy's other keys do nothing here, rather than moving a
+		// tree that is out of sight.
+	}
+	return true
+}
+
+// schMouse handles the mouse over the drawing: a click selects what is
+// under it, a double click opens it, dragging pans, and the wheel scrolls,
+// sideways with shift.
+func (m *Model) schMouse(msg tea.Msg) {
+	d := m.drawing()
+	if d == nil {
+		return
+	}
+	switch msg := msg.(type) {
+	case tea.MouseClickMsg:
+		i := d.ObjectAt(m.sch.x+msg.X, m.sch.y+msg.Y)
+		now := time.Now()
+		double := i >= 0 && i == m.sch.lastObj && now.Sub(m.sch.lastClick) < doubleClick
+		m.sch.lastClick, m.sch.lastObj = now, i
+		m.sch.sel = i
+		if double {
+			m.sch.lastObj = -1
+			m.openSelected()
+			return
+		}
+		m.sch.drag = &schDrag{msg.X, msg.Y, m.sch.x, m.sch.y}
+	case tea.MouseMotionMsg:
+		if g := m.sch.drag; g != nil {
+			m.sch.x, m.sch.y = g.fromX, g.fromY
+			m.panSchematic(g.x-msg.X, g.y-msg.Y)
+		}
+	case tea.MouseReleaseMsg:
+		m.sch.drag = nil
+	case tea.MouseWheelMsg:
+		sideways := msg.Mod.Contains(tea.ModShift)
+		switch {
+		case msg.Button == tea.MouseWheelLeft, sideways && msg.Button == tea.MouseWheelUp:
+			m.panSchematic(-6, 0)
+		case msg.Button == tea.MouseWheelRight, sideways && msg.Button == tea.MouseWheelDown:
+			m.panSchematic(6, 0)
+		case msg.Button == tea.MouseWheelUp:
+			m.panSchematic(0, -3)
+		case msg.Button == tea.MouseWheelDown:
+			m.panSchematic(0, 3)
+		}
+	}
+}
+
+// schRow draws row i of the drawing's window, w cells wide.
+func (m *Model) schRow(i, w int) string {
+	d := m.drawing()
+	if d == nil {
+		return ""
+	}
+	y := m.sch.y + i
+	var b strings.Builder
+	var run []rune
+	var runStyle lipgloss.Style
+	runKey := -1
+	flush := func() {
+		if len(run) > 0 {
+			b.WriteString(runStyle.Render(string(run)))
+			run = run[:0]
+		}
+	}
+	for x := m.sch.x; x < m.sch.x+w; x++ {
+		g := d.At(x, y)
+		selected := g.Obj > 0 && g.Obj-1 == m.sch.sel
+		key := int(g.Class)
+		if selected {
+			key += 100
+		}
+		if key != runKey {
+			flush()
+			runKey, runStyle = key, m.schStyle(g.Class, selected)
+		}
+		run = append(run, g.R)
+	}
+	flush()
+	return b.String()
+}
+
+func (m *Model) schStyle(c schematic.Class, selected bool) lipgloss.Style {
+	st := m.st
+	var s lipgloss.Style
+	switch c {
+	case schematic.Wire:
+		s = st.guide
+	case schematic.Box:
+		s = st.module
+	case schematic.Flop:
+		s = st.param
+	case schematic.Cloud:
+		s = st.block
+	case schematic.Port:
+		s = st.instance
+	case schematic.Name:
+		s = st.instance
+	case schematic.Label:
+		s = st.module
+	case schematic.PinName:
+		s = st.label
+	default:
+		return lipgloss.NewStyle()
+	}
+	if selected {
+		if c == schematic.Name {
+			return st.selected
+		}
+		return s.Foreground(st.selected.GetBackground()).Bold(true)
+	}
+	return s
+}
+
+// schInfoLines describes the selected object, or the node shown when
+// nothing is selected.
+func (m *Model) schInfoLines(w int) []string {
+	o := m.selectedObject()
+	if o == nil {
+		return m.nodeInfoLines(m.sch.node, w)
+	}
+	if o.Cell != nil && o.Cell.Node != nil {
+		return m.nodeInfoLines(o.Cell.Node, w)
+	}
+	kv := m.infoKV(w)
+	var out []string
+	add := func(k, v string) { out = append(out, kv(k, v)...) }
+	at := func(line int) {
+		if f := schFile(m.sch.node); f != "" && line > 0 {
+			add("at", fmt.Sprintf("%s:%d", relPath(f), line))
+		}
+	}
+	nets := func(pins []hier.Pin) string {
+		var s []string
+		for _, p := range pins {
+			s = append(s, p.Nets...)
+		}
+		return strings.Join(s, ", ")
+	}
+	if p := o.Port; p != nil {
+		out = append(out, m.st.title.Render(p.Name), "")
+		add("port", map[hier.PinDir]string{hier.In: "input", hier.Out: "output", hier.InOut: "inout"}[p.Dir])
+		if p.Bits > 0 {
+			add("width", plural(p.Bits, "bit"))
+		}
+		at(p.Line)
+		return out
+	}
+	c := o.Cell
+	out = append(out, m.st.title.Render(c.Name), "")
+	switch c.Kind {
+	case hier.CellFlop:
+		add("kind", "register")
+		if c.Label != "" {
+			add("type", c.Label)
+		}
+		if c.Bits > 0 {
+			add("flops", fmt.Sprint(c.Bits))
+		}
+		for _, p := range c.In {
+			switch {
+			case p.Clock:
+				add("clock", strings.Join(p.Nets, ", "))
+			case p.Name == "R":
+				add("reset", strings.Join(p.Nets, ", "))
+			case p.Name == "D":
+				add("D", strings.Join(p.Nets, ", "))
+			}
+		}
+	case hier.CellLogic:
+		add("kind", "logic")
+		if s := nets(c.In); s != "" {
+			add("reads", s)
+		}
+		if s := nets(c.Out); s != "" {
+			add("drives", s)
+		}
+	}
+	at(c.Line)
+	return out
+}
+
+// schFile is the file a node's contents are written in: its module's, or
+// for a generate block, the file the block is in.
+func schFile(n *hier.Node) string {
+	if n == nil {
+		return ""
+	}
+	if n.DefFile != "" {
+		return n.DefFile
+	}
+	return n.File
+}
+
+// schStatus is the status line's left and right parts for the schematic.
+func (m *Model) schStatus() (left, right string) {
+	if m.sch.node != nil {
+		left = m.sch.node.Path
+	}
+	d := m.drawing()
+	if d == nil {
+		return left, ""
+	}
+	pos := "-"
+	if m.sch.sel >= 0 {
+		pos = fmt.Sprint(m.sch.sel + 1)
+	}
+	return left, fmt.Sprintf("%s/%d", pos, len(d.Objects))
+}
