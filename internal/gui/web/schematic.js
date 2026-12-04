@@ -58,6 +58,7 @@ const SC = {
   x: 0,
   y: 0,
   scale: 1,
+  shownScale: 0, // the zoom the SVG was last sized for
   sel: -1,
   net: -1, // the highlighted net, or -1
   load: -1, // the load of it last jumped to, for ] to go on from
@@ -88,6 +89,7 @@ async function showSchematic(node, cloud = -1) {
   const canvas = $("sch-canvas");
   canvas.innerHTML = d.svg;
   SC.svg = canvas.firstElementChild;
+  SC.shownScale = 0;
   SC.objEls = [...SC.svg.querySelectorAll(".obj")];
   SC.netEls = [];
   for (const g of SC.svg.querySelectorAll(".net")) SC.netEls[Number(g.dataset.net)] = g;
@@ -407,9 +409,18 @@ async function schSearchWord(dir) {
 
 // Drawing.
 
+// renderSch shows the drawing as it stands. Zooming resizes the SVG rather
+// than scaling it with a CSS transform, which a browser may do by stretching
+// a picture of it, blurring it; the transform only moves it, by whole pixels
+// so lines stay sharp.
 function renderSch() {
   if (!SC.svg) return;
-  $("sch-canvas").style.transform = `translate(${SC.x}px, ${SC.y}px) scale(${SC.scale})`;
+  if (SC.shownScale !== SC.scale) {
+    SC.svg.setAttribute("width", SC.data.width * SC.scale);
+    SC.svg.setAttribute("height", SC.data.height * SC.scale);
+    SC.shownScale = SC.scale;
+  }
+  $("sch-canvas").style.transform = `translate(${Math.round(SC.x)}px, ${Math.round(SC.y)}px)`;
   for (const e of SC.svg.querySelectorAll(".selected, .lit, .match")) e.classList.remove("selected", "lit", "match");
   if (SC.sel >= 0) SC.objEls[SC.sel]?.classList.add("selected");
   const lit = SC.netEls[SC.net];

@@ -89,7 +89,7 @@ body {
    styled here, in the theme's colours. */
 #sch { flex: 1; min-width: 20ch; overflow: hidden; position: relative; outline: none; cursor: grab; }
 #sch.dragging { cursor: grabbing; }
-#sch-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#sch-canvas { position: absolute; left: 0; top: 0; line-height: 0; }
 .sch { overflow: visible; font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
 .sch text { font-size: 10px; fill: var(--status-fg); user-select: none; }
 .sch .name { font-size: 12px; fill: var(--instance); font-weight: bold; }
