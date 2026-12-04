@@ -67,7 +67,14 @@ A bare `/` then `enter` repeats the last search.
 
 The right-hand pane, on terminals at least 80 columns wide, shows the node's
 path, module, where it is instantiated and defined, and its parameters.
-Parameters set by the instantiation are marked `*`. Press `i` to hide it and
+Parameters set by the instantiation are marked `*`.
+
+It also lists the node's registers: the variables its own code assigns in a
+clocked process (`always_ff`, or `always @` with `posedge`, `negedge` or
+`edge`), with their type and size in bits for this instance's parameters, and
+their clock. Output ports driven this way are marked `port`, and memories
+count every bit. Registers inside a generate block are listed on that block's
+node. Press `i` to hide it and
 give the tree the full width, and `i` again to bring it back.
 
 ### Mouse
