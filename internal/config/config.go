@@ -32,6 +32,13 @@ type Theme struct {
 	Label      string `yaml:"label"`
 	Error      string `yaml:"error"`
 	Warning    string `yaml:"warning"`
+}
+
+// SceneColours holds the colours of the whimsical loading screen's scene.
+// They are kept apart from the Theme, which colours the browser itself, so
+// a theme can be changed without repainting the scene and the other way
+// round.
+type SceneColours struct {
 	// The tree that grows on the loading screen.
 	TreeTrunk  string `yaml:"tree_trunk"`
 	TreeLeaf   string `yaml:"tree_leaf"`
@@ -63,6 +70,8 @@ type Loading struct {
 	// Off, the default, the loading screen is the progress text alone and
 	// the browser opens as soon as the design is ready.
 	WhimsicalLoading bool `yaml:"whimsical_loading"`
+	// Colours paints the scene.
+	Colours SceneColours `yaml:"colours"`
 }
 
 // Config is the whole configuration file.
@@ -90,6 +99,7 @@ func Default() Config {
 		Label:      "#7f849c",
 		Error:      "#f38ba8",
 		Warning:    "#fab387",
+	}, Layout: Layout{ShowInfo: true}, Loading: Loading{Colours: SceneColours{
 		TreeTrunk:  "#a87f5f",
 		TreeLeaf:   "#a6e3a1",
 		TreeShade:  "#5e9e63",
@@ -98,7 +108,7 @@ func Default() Config {
 		SkyRays:    "#fab387",
 		SkyBird:    "#9399b2",
 		SkyCloud:   "#cdd6f4",
-	}, Layout: Layout{ShowInfo: true}}
+	}}}
 }
 
 // DefaultFile is a settings file holding every default, with comments, as
@@ -146,6 +156,9 @@ func Load(path string, required bool) (Config, error) {
 	if err := cfg.Theme.validate(); err != nil {
 		return Default(), fmt.Errorf("%s: %w", path, err)
 	}
+	if err := cfg.Loading.Colours.validate(); err != nil {
+		return Default(), fmt.Errorf("%s: %w", path, err)
+	}
 	return cfg, nil
 }
 
@@ -160,21 +173,34 @@ func ValidColour(s string) bool {
 	return err == nil && n >= 0 && n <= 255
 }
 
+type colourField struct{ key, val string }
+
+// checkColours returns an error naming the first field, under section, that
+// is not a colour.
+func checkColours(section string, fields []colourField) error {
+	for _, f := range fields {
+		if !ValidColour(f.val) {
+			return fmt.Errorf("%s.%s: %q is not a colour (want #rrggbb, #rgb or 0-255)", section, f.key, f.val)
+		}
+	}
+	return nil
+}
+
+func (c SceneColours) validate() error {
+	return checkColours("loading.colours", []colourField{
+		{"tree_trunk", c.TreeTrunk}, {"tree_leaf", c.TreeLeaf},
+		{"tree_shade", c.TreeShade}, {"tree_ground", c.TreeGround},
+		{"sky_sun", c.SkySun}, {"sky_rays", c.SkyRays}, {"sky_bird", c.SkyBird},
+		{"sky_cloud", c.SkyCloud},
+	})
+}
+
 func (t Theme) validate() error {
-	for _, f := range []struct{ key, val string }{
+	return checkColours("theme", []colourField{
 		{"instance", t.Instance}, {"module", t.Module}, {"block", t.Block},
 		{"param", t.Param}, {"selected_fg", t.SelectedFG}, {"selected_bg", t.SelectedBG},
 		{"match", t.Match}, {"status_fg", t.StatusFG}, {"status_bg", t.StatusBG},
 		{"border", t.Border}, {"guide", t.Guide}, {"label", t.Label},
 		{"error", t.Error}, {"warning", t.Warning},
-		{"tree_trunk", t.TreeTrunk}, {"tree_leaf", t.TreeLeaf},
-		{"tree_shade", t.TreeShade}, {"tree_ground", t.TreeGround},
-		{"sky_sun", t.SkySun}, {"sky_rays", t.SkyRays}, {"sky_bird", t.SkyBird},
-		{"sky_cloud", t.SkyCloud},
-	} {
-		if !ValidColour(f.val) {
-			return fmt.Errorf("theme.%s: %q is not a colour (want #rrggbb, #rgb or 0-255)", f.key, f.val)
-		}
-	}
-	return nil
+	})
 }
