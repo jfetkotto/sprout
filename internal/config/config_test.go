@@ -184,3 +184,15 @@ func TestLayout(t *testing.T) {
 		t.Errorf("negative width: err = %v", err)
 	}
 }
+
+func TestHexColour(t *testing.T) {
+	for s, want := range map[string]string{
+		"#abc": "#abc", "#A0B1C2": "#A0B1C2", "0": "#000000", "9": "#ff0000",
+		"16": "#000000", "21": "#0000ff", "212": "#ff87d7", "231": "#ffffff",
+		"232": "#080808", "255": "#eeeeee", "256": "", "red": "",
+	} {
+		if got := HexColour(s); got != want {
+			t.Errorf("HexColour(%q) = %q, want %q", s, got, want)
+		}
+	}
+}

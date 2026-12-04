@@ -1,0 +1,627 @@
+// The schematic window: a node's schematic, drawn by the server as SVG
+// (/api/schematic/N), to pan and zoom, select, open, and follow signals
+// through, as the terminal browser's schematic window does. The SVG's
+// parts carry data-obj, data-pin and data-net attributes that index the
+// objects and nets sent with it.
+"use strict";
+
+// schematicHelp lists the window's bindings. Keep it in step with schKey
+// below, schematicHelp in internal/tui/help.go and README.md.
+const schematicHelp = [
+  ["Move", [
+    ["h j k l", "pan left, down, up, right"],
+    ["ctrl-d ctrl-u", "half page down, up"],
+    ["ctrl-f ctrl-b", "page down, up"],
+    ["0 $", "left, right edge"],
+    ["gg G", "top, bottom"],
+    ["+ -", "zoom in, out"],
+    ["=", "fit the drawing"],
+  ]],
+  ["Select", [
+    ["tab shift-tab", "next, previous object"],
+    ["enter", "open an instance, block or logic"],
+    ["backspace u", "up to the parent"],
+    ["[ ]", "net's driver, next load"],
+    ["esc", "clear the selection"],
+  ]],
+  ["Search", [
+    ["/ ?", "search forward, backward"],
+    ["n N", "next, previous match"],
+    ["* #", "search for the selected module"],
+  ]],
+  ["Mouse", [
+    ["click", "select; a wire's net; follow a pin"],
+    ["double-click", "open"],
+    ["right-click", "up to the parent"],
+    ["drag, wheel", "pan; shift-wheel sideways"],
+    ["ctrl-wheel", "zoom"],
+  ]],
+  ["View", [
+    ["i", "show or hide the info pane"],
+    ["J K", "scroll the info pane"],
+    ["ctrl-w > <", "widen, narrow the drawing"],
+    ["ctrl-w =", "reset the split"],
+    ["gh gs", "hierarchy, schematic window"],
+    ["space", "this help"],
+  ]],
+];
+
+const SC = {
+  node: -1,
+  cloud: -1, // the cloud whose gates are shown, as a cell index, or -1
+  data: null,
+  cache: new Map(), // "node/cloud" to its data
+  svg: null,
+  objEls: [], // the objects' <g> elements, by index
+  netEls: [], // the nets' <g> elements, by index
+  // The drawing's top left in the pane, and its zoom.
+  x: 0,
+  y: 0,
+  scale: 1,
+  shownScale: 0, // the zoom the SVG was last sized for
+  sel: -1,
+  net: -1, // the highlighted net, or -1
+  load: -1, // the load of it last jumped to, for ] to go on from
+  matches: null,
+  matchKey: "",
+  hideMatches: false,
+};
+
+const minScale = 0.05, maxScale = 4;
+
+async function schData(node, cloud) {
+  const key = node + "/" + cloud;
+  let d = SC.cache.get(key);
+  if (!d) {
+    d = await getJSON("api/schematic/" + node + (cloud >= 0 ? "?cloud=" + cloud : ""));
+    d.netOf = new Map(d.nets.map((n, i) => [n.name, i]));
+    SC.cache.set(key, d);
+  }
+  return d;
+}
+
+// showSchematic shows node's schematic, or with cloud the gates of that
+// logic cell, from the top left with nothing selected.
+async function showSchematic(node, cloud = -1) {
+  if (node < 0) return;
+  const d = await schData(node, cloud);
+  Object.assign(SC, { node, cloud, data: d, sel: -1, net: -1, load: -1, x: 0, y: 0, scale: 1, hideMatches: false });
+  const canvas = $("sch-canvas");
+  canvas.innerHTML = d.svg;
+  SC.svg = canvas.firstElementChild;
+  SC.shownScale = 0;
+  SC.objEls = [...SC.svg.querySelectorAll(".obj")];
+  SC.netEls = [];
+  for (const g of SC.svg.querySelectorAll(".net")) SC.netEls[Number(g.dataset.net)] = g;
+  clampView();
+}
+
+const selObj = () => (SC.data && SC.sel >= 0 ? SC.data.objects[SC.sel] : null);
+const paneSize = () => [$("sch").clientWidth, $("sch").clientHeight];
+
+// clampView keeps the drawing on screen: one smaller than the pane can sit
+// anywhere in it, a larger one can be moved until either edge shows.
+function clampView() {
+  if (!SC.data) return;
+  const [vw, vh] = paneSize();
+  const w = SC.data.width * SC.scale, h = SC.data.height * SC.scale;
+  SC.x = clamp(SC.x, Math.min(0, vw - w), Math.max(0, vw - w));
+  SC.y = clamp(SC.y, Math.min(0, vh - h), Math.max(0, vh - h));
+}
+
+function pan(dx, dy) {
+  SC.x += dx;
+  SC.y += dy;
+  clampView();
+}
+
+// zoomAt zooms by factor, keeping the point (px, py) of the pane still.
+function zoomAt(factor, px, py) {
+  const s = clamp(SC.scale * factor, minScale, maxScale);
+  SC.x = px - (px - SC.x) * s / SC.scale;
+  SC.y = py - (py - SC.y) * s / SC.scale;
+  SC.scale = s;
+  clampView();
+}
+
+function fit() {
+  if (!SC.data) return;
+  const [vw, vh] = paneSize();
+  SC.scale = clamp(Math.min(vw / SC.data.width, vh / SC.data.height), minScale, 1);
+  SC.x = (vw - SC.data.width * SC.scale) / 2;
+  SC.y = (vh - SC.data.height * SC.scale) / 2;
+  clampView();
+}
+
+// selectObject selects object i, bringing it to the middle if it is not
+// all in view.
+function selectObject(i) {
+  SC.sel = i;
+  const [bx, by, bw, bh] = SC.data.objects[i].box, s = SC.scale;
+  const [vw, vh] = paneSize();
+  const left = SC.x + bx * s, top = SC.y + by * s;
+  if (left < 0 || top < 0 || left + bw * s > vw || top + bh * s > vh) {
+    SC.x = vw / 2 - (bx + bw / 2) * s;
+    SC.y = vh / 2 - (by + bh / 2) * s;
+    clampView();
+  }
+}
+
+// Keys.
+
+// schKey handles a key in the schematic window. It returns false for one
+// the browser's common keys handle, else true or a promise.
+function schKey(k, n) {
+  const d = SC.data;
+  const [vw, vh] = paneSize();
+  const step = 40;
+  switch (k) {
+    case "h": case "left": pan(n * step, 0); break;
+    case "l": case "right": pan(-n * step, 0); break;
+    case "j": case "down": pan(0, -n * step); break;
+    case "k": case "up": pan(0, n * step); break;
+    case "ctrl+d": pan(0, -n * vh / 2); break;
+    case "ctrl+u": pan(0, n * vh / 2); break;
+    case "ctrl+f": case "pgdown": pan(0, -n * Math.max(vh - step, step)); break;
+    case "ctrl+b": case "pgup": pan(0, n * Math.max(vh - step, step)); break;
+    case "0": case "home": pan(Infinity, 0); break;
+    case "$": case "end": pan(-Infinity, 0); break;
+    case "G": pan(0, -Infinity); break;
+    case "+": zoomAt(1.25 ** n, vw / 2, vh / 2); break;
+    case "-": zoomAt(0.8 ** n, vw / 2, vh / 2); break;
+    case "=": fit(); break;
+    case "tab": case "shift+tab": {
+      if (!d || d.objects.length === 0) break;
+      const len = d.objects.length, step = k === "tab" ? n : -n;
+      let i = SC.sel;
+      if (i < 0 && step < 0) i = 0;
+      selectObject((((i + step) % len) + len) % len);
+      break;
+    }
+    case "enter": return openSelected();
+    case "backspace": case "u": return schUp();
+    case "esc":
+      S.msg = "";
+      SC.sel = SC.net = -1;
+      SC.hideMatches = true;
+      break;
+    case "[":
+      if (SC.net < 0) say("Click a wire or a pin to pick a net first", true);
+      else jumpToDriver(SC.net);
+      break;
+    case "]":
+      if (SC.net < 0) say("Click a wire or a pin to pick a net first", true);
+      else jumpToLoad(SC.net);
+      break;
+    case "n": return schRepeatSearch(S.searchDir, n);
+    case "N": return schRepeatSearch(-S.searchDir, n);
+    case "*": return schSearchWord(1);
+    case "#": return schSearchWord(-1);
+    case "space": case "i": case "J": case "K": case "g": case "ctrl+w": case "/": case "?":
+      return false;
+    default:
+      // The hierarchy's other keys do nothing here, rather than moving a
+      // tree that is out of sight.
+  }
+  return true;
+}
+
+// openSelected opens what is selected: an instance or block shows its
+// schematic, and logic its gates.
+async function openSelected() {
+  const o = selObj();
+  if (!o) return;
+  if (o.kind === "logic" && SC.cloud < 0) return showSchematic(SC.node, o.cell);
+  if (o.node >= 0) {
+    goTo(o.node);
+    return showSchematic(o.node);
+  }
+  say("Only instances, generate blocks and logic open", true);
+}
+
+// schUp goes up: out of a cloud's gates, or to the parent, with what it
+// came from selected.
+async function schUp() {
+  if (SC.cloud >= 0) return leaveCloud();
+  const from = SC.node, p = parent[from];
+  if (p < 0) return say("Already at the top", true);
+  goTo(p);
+  await showSchematic(p);
+  const i = SC.data.objects.findIndex((o) => o.node === from);
+  if (i >= 0) selectObject(i);
+}
+
+// leaveCloud goes back from a cloud's gates to the node's schematic, with
+// the cloud selected, and returns it.
+async function leaveCloud() {
+  const cell = SC.cloud;
+  await showSchematic(SC.node);
+  const i = SC.data.objects.findIndex((o) => o.cell === cell);
+  if (i < 0) return null;
+  selectObject(i);
+  return SC.data.objects[i];
+}
+
+// Following signals.
+
+// follow follows pin of object i (k+1 for input k, -(k+1) for output k),
+// or a port. Within a drawing it goes to the other end of the wire: an
+// input to its driver, an output to its loads, one after another. An
+// instance's pin goes down into it, to the port it connects to, and a port
+// goes up to the parent, on to the driver of an input or the loads of an
+// output there.
+async function follow(i, pin) {
+  const o = SC.data.objects[i];
+  if (o.kind === "port") return followPort(o);
+  if (o.node >= 0) return followDown(o, pin);
+  if (pin > 0) {
+    const ni = pinNet(o.in[pin - 1]);
+    if (ni >= 0) jumpToDriver(ni);
+  } else if (pin < 0) {
+    const ni = pinNet(o.out[-pin - 1]);
+    if (ni >= 0) jumpToLoad(ni);
+  }
+}
+
+function pinNet(p) {
+  if (p.net < 0) say(p.name + " is not connected", true);
+  return p.net;
+}
+
+// endName names where a net meets an object: "u_alu.y", "count.D" or
+// "port pc".
+function endName(e) {
+  const o = SC.data.objects[e.obj];
+  if (o.kind === "port") return "port " + o.name;
+  const pins = e.out ? o.out : o.in;
+  return e.pin < pins.length && pins[e.pin].name ? o.name + "." + pins[e.pin].name : o.name;
+}
+
+function jumpToDriver(ni) {
+  const n = SC.data.nets[ni];
+  SC.net = ni;
+  SC.load = -1;
+  if (n.drivers.length === 0) return say(n.name + " has no driver here", true);
+  const e = n.drivers[0];
+  selectObject(e.obj);
+  say(`${n.name} is driven by ${endName(e)}`, false);
+}
+
+function jumpToLoad(ni) {
+  const n = SC.data.nets[ni];
+  if (n.loads.length === 0) {
+    SC.net = ni;
+    SC.load = -1;
+    return say(n.name + " goes nowhere here", true);
+  }
+  const next = SC.net === ni ? (SC.load + 1) % n.loads.length : 0;
+  SC.net = ni;
+  SC.load = next;
+  const e = n.loads[next];
+  selectObject(e.obj);
+  say(`${n.name} goes to ${endName(e)} (${next + 1} of ${n.loads.length})`, false);
+}
+
+async function followDown(o, pin) {
+  const p = pin > 0 ? o.in[pin - 1] : pin < 0 ? o.out[-pin - 1] : null;
+  if (!p) return;
+  // A block's pins are the parent's signals, which it uses by name.
+  const outside = p.net >= 0 ? SC.data.nets[p.net].name : "";
+  goTo(o.node);
+  await showSchematic(o.node);
+  const d = SC.data;
+  if (o.kind === "instance") {
+    const i = d.objects.findIndex((x) => x.kind === "port" && x.name === p.name);
+    if (i >= 0) {
+      selectObject(i);
+      SC.net = d.netOf.get(p.name) ?? -1;
+      say(`Into ${o.name} through ${p.name}`, false);
+    }
+    return;
+  }
+  const ni = d.netOf.get(outside);
+  if (ni === undefined) return;
+  if (pin > 0) jumpToLoad(ni);
+  else jumpToDriver(ni);
+}
+
+async function followPort(o) {
+  if (SC.cloud >= 0) {
+    const c = await leaveCloud();
+    if (!c) return;
+    // An input may be a field, apb.psel, of the signal the cloud reads.
+    const name = o.dir === "out" ? o.name : o.name.split(/[.[]/)[0];
+    const cp = (o.dir === "out" ? c.out : c.in).find((p) => p.name === name);
+    if (!cp) return;
+    const ni = pinNet(cp);
+    if (ni >= 0) (o.dir === "out" ? jumpToLoad : jumpToDriver)(ni);
+    return;
+  }
+  const from = SC.node, p = parent[from];
+  if (p < 0) return say(o.name + " is a port of the top", true);
+  goTo(p);
+  await showSchematic(p);
+  const inst = SC.data.objects.find((x) => x.node === from);
+  if (!inst) return;
+  const cp = (o.dir === "out" ? inst.out : inst.in).find((x) => x.name === o.name);
+  if (!cp) return;
+  const ni = pinNet(cp);
+  if (ni >= 0) (o.dir === "out" ? jumpToLoad : jumpToDriver)(ni);
+}
+
+// Search: the query matches the drawing's instances by name or module, and
+// other objects by name; a query with a dot matches instances and blocks by
+// path.
+
+function schMatches() {
+  const d = SC.data;
+  if (!d || !S.query) return [];
+  const key = SC.node + "/" + SC.cloud + "/" + S.query;
+  if (SC.matches && SC.matchKey === key) return SC.matches;
+  const q = S.query, fold = q.toLowerCase() === q, byPath = q.includes(".");
+  const match = (s) => !!s && (fold ? s.toLowerCase() : s).includes(q);
+  SC.matches = [];
+  d.objects.forEach((o, i) => {
+    let ok;
+    if (byPath) ok = o.node >= 0 && match(pathOf(o.node));
+    else if (o.kind === "instance") ok = match(o.name) || match(o.label);
+    else ok = match(o.name);
+    if (ok) SC.matches.push(i);
+  });
+  SC.matchKey = key;
+  return SC.matches;
+}
+
+function schRepeatSearch(dir, n) {
+  if (!S.query) return say("No previous search", true);
+  SC.hideMatches = false;
+  const m = schMatches();
+  if (m.length === 0) return say("Pattern not found in this schematic: " + S.query, true);
+  let at = SC.sel, wrapped = false;
+  for (let k = 0; k < n; k++) {
+    let i;
+    if (dir > 0) {
+      i = searchIndex(m, at + 1);
+      if (i === m.length) [i, wrapped] = [0, true];
+    } else {
+      if (at < 0) at = SC.data.objects.length;
+      i = searchIndex(m, at) - 1;
+      if (i < 0) [i, wrapped] = [m.length - 1, true];
+    }
+    at = m[i];
+  }
+  selectObject(at);
+  const pos = `(${searchIndex(m, at) + 1} of ${m.length})`;
+  if (wrapped && dir > 0) say("search hit BOTTOM, continuing at TOP " + pos, true);
+  else if (wrapped) say("search hit TOP, continuing at BOTTOM " + pos, true);
+  else say(`${dir > 0 ? "/" : "?"}${S.query} ${pos}`, false);
+}
+
+// schSearchWord is * and #: search for the module of the selected
+// instance, or the name of anything else.
+async function schSearchWord(dir) {
+  const o = selObj();
+  if (!o) return say("Select something to search for first", true);
+  S.searchDir = dir;
+  await setQuery(o.kind === "instance" ? o.label : o.name);
+  schRepeatSearch(dir, 1);
+}
+
+// Drawing.
+
+// renderSch shows the drawing as it stands. Zooming resizes the SVG rather
+// than scaling it with a CSS transform, which a browser may do by stretching
+// a picture of it, blurring it; the transform only moves it, by whole pixels
+// so lines stay sharp.
+function renderSch() {
+  if (!SC.svg) return;
+  if (SC.shownScale !== SC.scale) {
+    SC.svg.setAttribute("width", SC.data.width * SC.scale);
+    SC.svg.setAttribute("height", SC.data.height * SC.scale);
+    SC.shownScale = SC.scale;
+  }
+  $("sch-canvas").style.transform = `translate(${Math.round(SC.x)}px, ${Math.round(SC.y)}px)`;
+  for (const e of SC.svg.querySelectorAll(".selected, .lit, .match")) e.classList.remove("selected", "lit", "match");
+  if (SC.sel >= 0) SC.objEls[SC.sel]?.classList.add("selected");
+  const lit = SC.netEls[SC.net];
+  if (lit) {
+    lit.classList.add("lit");
+    lit.parentNode.append(lit); // on top of the other wires
+  }
+  if (!SC.hideMatches) for (const i of schMatches()) SC.objEls[i]?.classList.add("match");
+}
+
+function schStatusLeft() {
+  if (SC.node < 0) return "";
+  let s = pathOf(SC.node);
+  if (SC.cloud >= 0) s += ` › ${SC.data.cloudName} (line ${SC.data.cloudLine})`;
+  return s;
+}
+
+function schStatusRight() {
+  if (!SC.data) return "";
+  return `${SC.sel >= 0 ? SC.sel + 1 : "-"}/${SC.data.objects.length}`;
+}
+
+// The info pane.
+
+async function schInfo() {
+  const d = SC.data;
+  if (!d) return null;
+  const o = selObj();
+  if (SC.cloud >= 0) {
+    const frag = document.createDocumentFragment();
+    if (o) frag.append(objectInfo(o));
+    else if (SC.net >= 0) frag.append(netInfo());
+    else {
+      frag.append(el("h1", "", d.cloudName));
+      if (d.source) frag.append(kvTable([["at", `${d.source.file}:${d.cloudLine}`]]));
+    }
+    frag.append(sourceSection(d.source));
+    return frag;
+  }
+  if (!o && SC.net >= 0) return netInfo();
+  if (!o) return nodeInfo(SC.node);
+  if (o.node >= 0) return nodeInfo(o.node);
+  const frag = document.createDocumentFragment();
+  frag.append(objectInfo(o));
+  if (o.kind === "logic") frag.append(sourceSection(o.source));
+  return frag;
+}
+
+function kvTable(rows) {
+  const table = el("table");
+  for (const [k, v] of rows) {
+    const tr = el("tr");
+    tr.append(el("td", "k", k), el("td", "", v));
+    table.append(tr);
+  }
+  return table;
+}
+
+function objectInfo(o) {
+  const frag = document.createDocumentFragment();
+  frag.append(el("h1", o.kind === "port" ? "port" : "", o.name));
+  frag.append(kvTable(o.info));
+  return frag;
+}
+
+function netInfo() {
+  const n = SC.data.nets[SC.net];
+  const rows = [["kind", "net"]];
+  n.drivers.forEach((e, i) => rows.push([i === 0 ? "driver" : "", endName(e)]));
+  n.loads.forEach((e, i) => rows.push([i === 0 ? "loads" : "", endName(e)]));
+  const frag = document.createDocumentFragment();
+  frag.append(el("h1", "", n.name), kvTable(rows));
+  return frag;
+}
+
+// sourceSection is logic's source, set apart from the rest of the pane by
+// a rule and a heading naming its lines, numbered and coloured.
+function sourceSection(src) {
+  const s = el("section", "source");
+  s.append(el("hr"));
+  const head = el("div", "source-head");
+  head.append(el("span", "title", "Source"));
+  if (src) head.append(el("span", "label", src.from === src.to ? `  line ${src.from}` : `  lines ${src.from}-${src.to}`));
+  s.append(head);
+  if (!src) {
+    s.append(el("div", "label", "(source not found)"));
+    return s;
+  }
+  const w = String(src.to).length;
+  const pre = el("pre");
+  src.lines.forEach((line, i) => {
+    const row = el("div");
+    row.append(el("span", "label", String(src.from + i).padStart(w) + " "), ...highlight(line.replace(/\t/g, "  ")));
+    pre.append(row);
+  });
+  s.append(pre);
+  return s;
+}
+
+const svKeywords = new Set([
+  "always", "always_comb", "always_ff", "always_latch", "assign", "begin", "end", "if", "else",
+  "case", "casez", "casex", "endcase", "default", "for", "while", "posedge", "negedge", "or",
+  "unique", "priority", "inside", "logic", "int", "foreach", "repeat", "return",
+]);
+
+// highlight colours a line of SystemVerilog: keywords, numbers and
+// comments.
+function highlight(line) {
+  const out = [];
+  const re = /(\/\/.*$)|([A-Za-z_][A-Za-z0-9_$]*)|([0-9']+[0-9a-fA-F_'hHbBdDoOsSxXzZ]*)|([^A-Za-z_0-9'/]+|\/)/g;
+  let m;
+  while ((m = re.exec(line)) !== null) {
+    if (m[1]) out.push(el("span", "label", m[1]));
+    else if (m[2]) out.push(svKeywords.has(m[2]) ? el("span", "kw", m[2]) : document.createTextNode(m[2]));
+    else if (m[3]) out.push(el("span", "param", m[3]));
+    else out.push(document.createTextNode(m[0]));
+  }
+  return out;
+}
+
+// The mouse.
+
+// act renders after something the mouse did, and again when a promise it
+// returned settles.
+function act(r) {
+  render();
+  if (r && r.then) r.then(render, (err) => { say(err.message, true); render(); });
+}
+
+// schClick handles a click on target: a pin or port follows its signal,
+// an object is selected, and a wire highlights its net.
+function schClick(target) {
+  const pin = target.closest("[data-pin]");
+  const obj = target.closest("[data-obj]");
+  const net = target.closest("[data-net]");
+  S.msg = "";
+  if (pin) return follow(Number(pin.dataset.obj), Number(pin.dataset.pin));
+  if (obj) {
+    const i = Number(obj.dataset.obj);
+    if (SC.data.objects[i].kind === "port") return follow(i, 0);
+    SC.sel = i;
+    return;
+  }
+  SC.sel = -1;
+  if (net) {
+    SC.net = Number(net.dataset.net);
+    SC.load = -1;
+  } else SC.net = -1;
+}
+
+{
+  const pane = $("sch");
+  let drag = null;
+  pane.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || S.help || !SC.data) return;
+    drag = { x: e.clientX, y: e.clientY, ox: SC.x, oy: SC.y, moved: false, id: e.pointerId };
+  });
+  pane.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      pane.setPointerCapture(drag.id);
+      pane.classList.add("dragging");
+    }
+    SC.x = drag.ox + dx;
+    SC.y = drag.oy + dy;
+    clampView();
+    renderSch();
+  });
+  pane.addEventListener("pointerup", (e) => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    pane.classList.remove("dragging");
+    if (!d.moved) act(schClick(e.target));
+  });
+  pane.addEventListener("dblclick", (e) => {
+    const obj = e.target.closest("[data-obj]");
+    if (!obj || e.target.closest("[data-pin]") || !SC.data) return;
+    SC.sel = Number(obj.dataset.obj);
+    act(openSelected());
+  });
+  pane.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    if (SC.data) act(schUp());
+  });
+  pane.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    if (!SC.data) return;
+    const unit = e.deltaMode === 1 ? rowH : 1;
+    if (e.ctrlKey || e.metaKey) {
+      // A trackpad's pinch arrives as a wheel with ctrl held.
+      const r = pane.getBoundingClientRect();
+      zoomAt(Math.exp(-e.deltaY * unit * 0.01), e.clientX - r.left, e.clientY - r.top);
+    } else {
+      let dx = e.deltaX * unit, dy = e.deltaY * unit;
+      if (e.shiftKey && dx === 0) [dx, dy] = [dy, 0];
+      pan(-dx, -dy);
+    }
+    renderSch();
+  }, { passive: false });
+}

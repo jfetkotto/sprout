@@ -431,8 +431,8 @@ func (m *Model) schInfoLines(w int) []string {
 	var out []string
 	add := func(k, v string) { out = append(out, kv(k, v)...) }
 	at := func(line int) {
-		if f := schFile(m.sch.node); f != "" && line > 0 {
-			add("at", fmt.Sprintf("%s:%d", relPath(f), line))
+		if f := m.sch.node.SourceFile(); f != "" && line > 0 {
+			add("at", fmt.Sprintf("%s:%d", hier.RelPath(f), line))
 		}
 	}
 	nets := func(pins []hier.Pin) string {
@@ -446,7 +446,7 @@ func (m *Model) schInfoLines(w int) []string {
 		out = append(out, m.st.title.Render(p.Name), "")
 		add("port", map[hier.PinDir]string{hier.In: "input", hier.Out: "output", hier.InOut: "inout"}[p.Dir])
 		if p.Bits > 0 {
-			add("width", plural(p.Bits, "bit"))
+			add("width", hier.Plural(p.Bits, "bit"))
 		}
 		at(p.Line)
 		return out
@@ -486,18 +486,6 @@ func (m *Model) schInfoLines(w int) []string {
 		out = append(out, m.sourceSection(c, w)...)
 	}
 	return out
-}
-
-// schFile is the file a node's contents are written in: its module's, or
-// for a generate block, the file the block is in.
-func schFile(n *hier.Node) string {
-	if n == nil {
-		return ""
-	}
-	if n.DefFile != "" {
-		return n.DefFile
-	}
-	return n.File
 }
 
 // schStatus is the status line's left and right parts for the schematic.
@@ -767,8 +755,8 @@ func (m *Model) cloudInfoLines(w int) []string {
 		out = m.netInfoLines(w)
 	default:
 		out = append(out, m.st.title.Render(c.Name), "")
-		if f := schFile(m.sch.node); f != "" {
-			out = append(out, kv("at", fmt.Sprintf("%s:%d", relPath(f), c.Line))...)
+		if f := m.sch.node.SourceFile(); f != "" {
+			out = append(out, kv("at", fmt.Sprintf("%s:%d", hier.RelPath(f), c.Line))...)
 		}
 	}
 	return append(out, m.sourceSection(c, w)...)
@@ -778,7 +766,7 @@ func (m *Model) cloudInfoLines(w int) []string {
 // a rule across the pane to set it apart from the description above, a
 // heading naming the lines, then the code.
 func (m *Model) sourceSection(c *hier.Cell, w int) []string {
-	file := schFile(m.sch.node)
+	file := m.sch.node.SourceFile()
 	from, to := m.sourceRange(c, file)
 	heading := m.st.title.Render("Source")
 	switch {
@@ -791,17 +779,8 @@ func (m *Model) sourceSection(c *hier.Cell, w int) []string {
 	return append(out, m.sourceLines(file, from, to)...)
 }
 
-// sourceRange is the lines of a logic cell's source, from its first line
-// to the one that closes it. The syntax tree records only where each
-// statement starts, so the end is found in the text. from is 0 if the file
-// cannot be read.
 func (m *Model) sourceRange(c *hier.Cell, file string) (from, to int) {
-	lines := m.fileLines(file)
-	from, to = c.SourceLines()
-	if from < 1 || from > len(lines) {
-		return 0, 0
-	}
-	return from, max(to, min(blockEnd(lines, from), len(lines)))
+	return c.SourceRange(m.fileLines(file))
 }
 
 // sourceLines is lines from to to of a file, numbered and coloured.

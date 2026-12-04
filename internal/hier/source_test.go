@@ -1,4 +1,4 @@
-package tui
+package hier
 
 import (
 	"strings"
@@ -21,7 +21,7 @@ func TestBlockEnd(t *testing.T) {
 		{"words in comments and strings", "always_comb begin // end\n  /* end\n  end */ a = \"end\";\nend\nend", 4},
 		{"end with a label", "always_comb begin : blk\n  a = b;\nend : blk\nend", 3},
 	} {
-		if got := blockEnd(strings.Split(tc.src, "\n"), 1); got != tc.want {
+		if got := BlockEnd(strings.Split(tc.src, "\n"), 1); got != tc.want {
 			t.Errorf("%s: ends on line %d, want %d", tc.name, got, tc.want)
 		}
 	}

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="sch" width="610" height="250" viewBox="-20 -20 610 250"><style>svg {
+  --bg: #1e1e2e;
+  --instance: #89b4fa; --module: #a6adc8; --block: #f9e2af; --param: #94e2d5;
+  --selected-fg: #1e1e2e; --selected-bg: #89b4fa; --match: #f38ba8;
+  --status-fg: #cdd6f4; --status-bg: #313244; --border: #45475a;
+  --guide: #585b70; --label: #7f849c; --error: #f38ba8; --warning: #fab387;
+  --row: 1.4em;
+}/* The schematic window. The SVG comes from the server; its parts are
+   styled here, in the theme's colours. */
+#sch { flex: 1; min-width: 20ch; overflow: hidden; position: relative; outline: none; cursor: grab; }
+#sch.dragging { cursor: grabbing; }
+#sch-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.sch { overflow: visible; font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+.sch text { font-size: 10px; fill: var(--status-fg); user-select: none; }
+.sch .name { font-size: 12px; fill: var(--instance); font-weight: bold; }
+.sch .block .name { fill: var(--block); }
+.sch .flop .name { fill: var(--param); }
+.sch .port .name { fill: var(--status-fg); }
+.sch .label { fill: var(--module); }
+.sch .pin { fill: var(--label); cursor: pointer; }
+.sch .op { font-size: 12px; fill: var(--status-fg); }
+.sch .op-small { font-size: 8px; fill: var(--label); }
+.sch .const { fill: var(--param); }
+.sch .box { fill: none; stroke: var(--instance); stroke-width: 1.5; }
+.sch .block .box { stroke: var(--block); stroke-dasharray: 5 3; }
+.sch .flop-shape { fill: none; stroke: var(--param); stroke-width: 1.5; }
+.sch .clock { fill: none; stroke: var(--param); stroke-width: 1.2; }
+.sch .cloud { fill: none; stroke: var(--module); stroke-width: 1.3; }
+.sch .gate-shape { fill: none; stroke: var(--status-fg); stroke-width: 1.4; }
+.sch .gate-line { fill: none; stroke: var(--guide); stroke-width: 1.2; }
+.sch .port-shape { fill: none; stroke: var(--status-fg); stroke-width: 1.3; }
+.sch .wire { fill: none; stroke: var(--guide); stroke-width: 1.2; }
+.sch .dot { fill: var(--guide); }
+.sch .hit { fill: none; stroke: transparent; stroke-width: 9; cursor: pointer; }
+.sch .pinhit { fill: transparent; cursor: pointer; }
+.sch .obj { cursor: pointer; }
+.sch .obj .box, .sch .obj .flop-shape, .sch .obj .gate-shape, .sch .obj .cloud { pointer-events: all; }
+.sch .net.lit .wire { stroke: var(--match); stroke-width: 2.2; }
+.sch .net.lit .dot { fill: var(--match); }
+.sch .obj.selected .box, .sch .obj.selected .flop-shape, .sch .obj.selected .gate-shape,
+.sch .obj.selected .cloud, .sch .obj.selected .port-shape { stroke: var(--selected-bg); stroke-width: 2.5; }
+.sch .obj.selected .name { fill: var(--selected-bg); }
+.sch .obj.match .name, .sch .obj.match .label { fill: var(--match); text-decoration: underline; }
+ svg{background:#1e1e2e}</style><g class="wires"><g class="net" data-net="0"><path class="hit" d="M55 5H315M315 135H365M315 5V135"/><path class="wire" d="M55 5H315M315 135H365M315 5V135"/></g><g class="net" data-net="1"><path class="hit" d="M45 25H75M75 65H245M75 105H125M75 25V105"/><path class="wire" d="M45 25H75M75 65H245M75 105H125M75 25V105"/><circle class="dot" cx="75" cy="65" r="2.5"/></g><g class="net" data-net="2"><path class="hit" d="M45 45H85M195 85H245M85 125H125M85 165H195M85 45V165M195 85V165"/><path class="wire" d="M45 45H85M195 85H245M85 125H125M85 165H195M85 45V165M195 85V165"/><circle class="dot" cx="85" cy="125" r="2.5"/></g><g class="net" data-net="3"><path class="hit" d="M455 95H525"/><path class="wire" d="M455 95H525"/></g><g class="net" data-net="4"><path class="hit" d="M325 75H365M175 115H205M205 145H325M205 115V145M325 75V145"/><path class="wire" d="M325 75H365M175 115H205M205 145H325M205 115V145M325 75V145"/></g><g class="net" data-net="5"><path class="hit" d="M165 35H215M215 105H245M215 35V105"/><path class="wire" d="M165 35H215M215 105H245M215 35V105"/></g><g class="net" data-net="6"><path class="hit" d="M295 85H335M335 95H365M335 85V95"/><path class="wire" d="M295 85H335M335 95H365M335 85V95"/></g><g class="net" data-net="7"><path class="hit" d="M345 115H365M155 195H345M345 115V195"/><path class="wire" d="M345 115H365M155 195H345M345 115V195"/></g></g><g class="objs"><g class="obj port" data-obj="0"><path class="port-shape" d="M41 -1h9l5 6l-5 6h-9z"/><text x="35" y="9" class="name" text-anchor="end">op</text></g><g class="obj port" data-obj="1"><path class="port-shape" d="M31 19h9l5 6l-5 6h-9z"/><text x="25" y="29" class="name" text-anchor="end">a</text></g><g class="obj port" data-obj="2"><path class="port-shape" d="M31 39h9l5 6l-5 6h-9z"/><text x="25" y="49" class="name" text-anchor="end">b</text></g><g class="obj const" data-obj="3"><text x="162" y="38.5" class="const" text-anchor="end">8&#39;hff</text><rect class="pinhit" x="159" y="30" width="11" height="10" data-obj="3" data-pin="-1"/></g><g class="obj gate" data-obj="4"><path class="gate-shape" d="M125 95H155A20 20 0 0 1 175 115A20 20 0 0 1 155 135H125Z"/><rect class="pinhit" x="120" y="100" width="11" height="10" data-obj="4" data-pin="1"/><rect class="pinhit" x="120" y="120" width="11" height="10" data-obj="4" data-pin="2"/><rect class="pinhit" x="169" y="110" width="11" height="10" data-obj="4" data-pin="-1"/></g><g class="obj const" data-obj="5"><text x="152" y="198.5" class="const" text-anchor="end">&#39;0</text><rect class="pinhit" x="149" y="190" width="11" height="10" data-obj="5" data-pin="-1"/></g><g class="obj gate" data-obj="6"><path class="gate-shape" d="M245 55Q275 55 295 85Q275 115 245 115Q260 85 245 55Z"/><path class="gate-line" d="M245 65H249.2"/><rect class="pinhit" x="240" y="60" width="11" height="10" data-obj="6" data-pin="1"/><path class="gate-line" d="M245 85H252.5"/><rect class="pinhit" x="240" y="80" width="11" height="10" data-obj="6" data-pin="2"/><path class="gate-line" d="M245 105H249.2"/><rect class="pinhit" x="240" y="100" width="11" height="10" data-obj="6" data-pin="3"/><rect class="pinhit" x="289" y="80" width="11" height="10" data-obj="6" data-pin="-1"/></g><g class="obj gate" data-obj="7"><path class="gate-shape" d="M369 62L455 72L455 112L369 122Z"/><path class="gate-line" d="M365 75H369"/><rect class="pinhit" x="360" y="70" width="11" height="10" data-obj="7" data-pin="2"/><text x="372" y="78.5" class="pin" data-obj="7" data-pin="2">2&#39;d0</text><path class="gate-line" d="M365 95H369"/><rect class="pinhit" x="360" y="90" width="11" height="10" data-obj="7" data-pin="3"/><text x="372" y="98.5" class="pin" data-obj="7" data-pin="3">2&#39;d1</text><path class="gate-line" d="M365 115H369"/><rect class="pinhit" x="360" y="110" width="11" height="10" data-obj="7" data-pin="4"/><text x="372" y="118.5" class="pin" data-obj="7" data-pin="4">default</text><path class="gate-line" d="M365 135H420V116.1"/><rect class="pinhit" x="360" y="130" width="11" height="10" data-obj="7" data-pin="1"/><text x="424" y="132" class="op-small">S</text><rect class="pinhit" x="449" y="90" width="11" height="10" data-obj="7" data-pin="-1"/></g><g class="obj port" data-obj="8"><path class="port-shape" d="M525 89h9l5 6l-5 6h-9z"/><text x="543" y="99" class="name">y</text></g></g></svg>
