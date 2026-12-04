@@ -1,5 +1,7 @@
 # sprout
 
+<p align="center"><img src="docs/scene.svg" alt="The loading screen: a pixel-art tree with the sun, clouds and birds" width="512"></p>
+
 **S**tructural **P**eek at **R**TL **O**rganisation and **U**PF **T**opology.
 
 sprout browses the elaborated instance hierarchy of a SystemVerilog design
@@ -232,6 +234,11 @@ go build ./... && go vet ./... && go test -race ./... && test -z "$(gofmt -l .)"
 go run . -f ../minisoc/filelists/soc.f --top soc_top    # small hand-written SoC
 go run . -f ../demosoc/filelists/soc.f --top soc_top    # 69,000-instance stress test
 ```
+
+The picture at the top, `docs/scene.svg`, is drawn by the loading screen's
+own code, and a test fails if it falls out of step. After changing the scene
+or its default colours, redraw it with
+`go test ./internal/tui -run TestSceneSVG -update`.
 
 ## Licence
 
