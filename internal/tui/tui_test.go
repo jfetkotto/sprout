@@ -244,7 +244,7 @@ func TestStarSearchesModule(t *testing.T) {
 
 func TestScrolling(t *testing.T) {
 	m := newModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 100, Height: 5}) // 4 tree rows
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 6}) // 4 tree rows
 	keys(m, "zR")
 	keys(m, "<ctrl+d>")
 	if m.cursor != 2 {
@@ -395,11 +395,11 @@ func TestWhimsicalWaitsForKey(t *testing.T) {
 			t.Errorf("waiting view lacks %q:\n%s", want, out)
 		}
 	}
-	if _, cmd := m.Update(press("x")); isQuit(cmd) || m.loading || len(m.rows) == 0 {
+	if _, cmd := m.Update(press("j")); isQuit(cmd) || m.loading || len(m.rows) == 0 {
 		t.Error("a key should go on to the browser")
 	}
-	if m.cursor != 0 || m.msg != "Press space for the list of keys" {
-		t.Errorf("the key that starts the browser should not act in it: cursor %d, msg %q", m.cursor, m.msg)
+	if m.cursor != 0 {
+		t.Errorf("the key that starts the browser should not act in it: cursor %d", m.cursor)
 	}
 
 	// A key before the design has loaded shows it as soon as it has.
@@ -655,13 +655,16 @@ func TestHelpPopup(t *testing.T) {
 		t.Fatalf("view has %d lines, want 34", len(lines))
 	}
 	// Bottom right, like Helix: the box ends at the right edge, on the row
-	// above the status line, which stays visible.
-	bottom := lines[32]
+	// above the status line, which stays visible, as does the window bar.
+	bottom := lines[31]
 	if !strings.HasSuffix(bottom, "╯") || ansi.StringWidth(bottom) != 100 {
 		t.Errorf("box bottom not in the bottom right corner: %q", bottom)
 	}
-	if !strings.Contains(lines[33], "top") {
-		t.Errorf("status line hidden: %q", lines[33])
+	if !strings.Contains(lines[32], "top") {
+		t.Errorf("status line hidden: %q", lines[32])
+	}
+	if !strings.Contains(lines[33], "Hierarchy") {
+		t.Errorf("window bar hidden: %q", lines[33])
 	}
 	all := strings.Join(lines, "\n")
 	for _, s := range helpSections {
@@ -737,17 +740,6 @@ func TestHelpLayouts(t *testing.T) {
 	keys(m, strings.Repeat("k", 100))
 	if screen(m)[1] != first {
 		t.Error("k did not scroll back to the start")
-	}
-}
-
-func TestHelpHint(t *testing.T) {
-	m := newModel(t)
-	if !strings.Contains(m.msg, "space") {
-		t.Errorf("no hint about the help after loading: %q", m.msg)
-	}
-	keys(m, "j")
-	if m.msg != "" {
-		t.Errorf("hint should go with the first key: %q", m.msg)
 	}
 }
 
@@ -876,5 +868,86 @@ func TestScrollInfoShortOrHidden(t *testing.T) {
 	keys(m, "iJ")
 	if m.infoOffset != 0 {
 		t.Errorf("J scrolled a hidden pane: offset %d", m.infoOffset)
+	}
+}
+
+func TestWindowBar(t *testing.T) {
+	m := newModel(t)
+	lines := screen(m)
+	if len(lines) != 20 {
+		t.Fatalf("view has %d lines, want 20", len(lines))
+	}
+	if bar := lines[19]; !strings.HasPrefix(bar, " Hierarchy ") || ansi.StringWidth(bar) != 100 {
+		t.Errorf("window bar = %q", bar)
+	}
+	if !strings.Contains(lines[18], "1/5") {
+		t.Errorf("status line not above the bar: %q", lines[18])
+	}
+	// Tree rows end above the status line.
+	if m.treeHeight() != 18 {
+		t.Errorf("treeHeight = %d, want 18", m.treeHeight())
+	}
+}
+
+func TestSwitchWindow(t *testing.T) {
+	m := newModel(t)
+	keys(m, "jlj")
+	at(t, m, "top.g[0].u_leaf")
+	rows := len(m.rows)
+	keys(m, "gh")
+	if m.win != hierarchyWin || len(m.rows) != rows {
+		t.Errorf("gh: window %d, rows %d (was %d)", m.win, len(m.rows), rows)
+	}
+	at(t, m, "top.g[0].u_leaf")
+	if m.pending != "" {
+		t.Errorf("gh left %q pending", m.pending)
+	}
+	keys(m, "gx") // not a window: nothing happens
+	at(t, m, "top.g[0].u_leaf")
+	keys(m, "gg")
+	at(t, m, "top")
+}
+
+func TestClickWindowBar(t *testing.T) {
+	m := newModel(t)
+	keys(m, "j")
+	m.win = windowID(99)
+	m.Update(tea.MouseClickMsg{X: 3, Y: 19, Button: tea.MouseLeft})
+	if m.win != hierarchyWin {
+		t.Errorf("click on the Hierarchy tab: window %d", m.win)
+	}
+	// A click on the bar or the status line never moves the tree cursor.
+	m.Update(tea.MouseClickMsg{X: 60, Y: 19, Button: tea.MouseLeft})
+	m.Update(tea.MouseClickMsg{X: 3, Y: 18, Button: tea.MouseLeft})
+	at(t, m, "top.g[0]")
+}
+
+func TestTinyTerminal(t *testing.T) {
+	m := newModel(t)
+	for _, h := range []int{1, 2, 3} {
+		m.Update(tea.WindowSizeMsg{Width: 10, Height: h})
+		keys(m, "jG zR gg")
+		if out := m.View().Content; out == "" {
+			t.Errorf("height %d: empty view", h)
+		}
+	}
+}
+
+func TestHelpHint(t *testing.T) {
+	m := newModel(t)
+	line := ansi.Strip(m.statusLine())
+	if !strings.HasSuffix(line, helpHint+" ") || ansi.StringWidth(line) != 100 {
+		t.Errorf("status line %q", line)
+	}
+	// It makes way for the path on a narrow terminal.
+	m.Update(tea.WindowSizeMsg{Width: 30, Height: 20})
+	if line := ansi.Strip(m.statusLine()); strings.Contains(line, "Press") {
+		t.Errorf("narrow status line %q", line)
+	}
+	// And in the schematic.
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
+	keys(m, "gs")
+	if line := ansi.Strip(m.statusLine()); !strings.HasSuffix(line, helpHint+" ") {
+		t.Errorf("schematic status line %q", line)
 	}
 }
