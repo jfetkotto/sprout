@@ -25,8 +25,11 @@ sprout -f filelists/soc.f --top soc_top
 Source files can also be named directly after the flags. `sprout version`
 prints the version.
 
-The design loads in the background behind a spinner (about a second for 16,000
-files). svparse is error-tolerant, so a design with errors still shows
+The design loads in the background (about a second for 16,000 files) while a
+tree grows from a seed on the loading screen: the trunk rises, branches spread
+and the canopy fills in, and if elaboration is still going once it is grown,
+its leaves rustle. A terminal too small for the tree shows the progress text
+alone. svparse is error-tolerant, so a design with errors still shows
 whatever elaborated; the status bar counts errors (`E`) and warnings (`W`).
 
 ## Keys
@@ -113,6 +116,10 @@ theme:
   label: "#7f849c"        # labels and fold markers
   error: "#f38ba8"        # error count and messages
   warning: "#fab387"      # warning count
+  tree_trunk: "#a87f5f"   # the tree on the loading screen
+  tree_leaf: "#a6e3a1"
+  tree_shade: "#5e9e63"   # leaves in shadow
+  tree_ground: "#6c5b4b"
 
 layout:
   info_width: 0           # starting width of the info pane; 0 sizes it from the terminal
