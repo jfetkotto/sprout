@@ -43,6 +43,7 @@ var helpSections = []helpSection{
 		{"J K", "scroll the info pane"},
 		{"ctrl-w > <", "widen, narrow the tree"},
 		{"ctrl-w =", "reset the split"},
+		{"gh", "the hierarchy window"},
 		{"space", "this help"},
 		{"q", "quit"},
 	}},
