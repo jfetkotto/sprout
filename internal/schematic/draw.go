@@ -741,7 +741,12 @@ func flopNode(cl *hier.Cell) *node {
 			yy := y + 2 + i
 			c.text(x, yy, "│"+strings.Repeat(" ", bw-2)+"│", Flop, obj)
 			if i < len(cl.In) {
-				c.set(x, yy, '┤', Flop, obj)
+				// A falling-edge clock or reset has a bubble for its edge.
+				edge := '┤'
+				if cl.In[i].Inverted {
+					edge = '○'
+				}
+				c.set(x, yy, edge, Flop, obj)
 				name, cls := cl.In[i].Name, PinName
 				if cl.In[i].Clock {
 					name, cls = ">", Flop

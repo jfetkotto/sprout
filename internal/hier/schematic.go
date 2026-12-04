@@ -106,6 +106,9 @@ type Pin struct {
 	// open port.
 	Nets  []string
 	Clock bool
+	// Inverted is set on a flop's clock or asynchronous reset that acts on
+	// a falling edge (negedge), which is drawn with a bubble.
+	Inverted bool
 }
 
 // Schematic returns what n contains, worked out the first time it is asked
@@ -278,7 +281,7 @@ func (b *schBuilder) addLogic(c *Cell, ins, outs []string) {
 // mistaken for the next-state logic, which is often an always_comb.
 func (b *schBuilder) clocked(a *ast.Always, ck clock) {
 	local := localNames(a.Body)
-	reset := asyncReset(a)
+	reset, resetEdge := asyncReset(a)
 	skip := func(name string) bool { return local[name] || name == ck.name || name == reset }
 
 	var regs []string
@@ -351,9 +354,9 @@ func (b *schBuilder) clocked(a *ast.Always, ck clock) {
 		} else {
 			d.Nets = copies[r]
 		}
-		f.In = append(f.In, d, Pin{Name: ">", Nets: b.signals([]string{ck.name}), Clock: true})
+		f.In = append(f.In, d, Pin{Name: ">", Nets: b.signals([]string{ck.name}), Clock: true, Inverted: ck.edge == "negedge"})
 		if reset != "" {
-			f.In = append(f.In, Pin{Name: "R", Nets: b.signals([]string{reset})})
+			f.In = append(f.In, Pin{Name: "R", Nets: b.signals([]string{reset}), Inverted: resetEdge == "negedge"})
 		}
 		f.Out = []Pin{{Name: "Q", Nets: []string{r}}}
 		b.cells = append(b.cells, f)
@@ -363,12 +366,13 @@ func (b *schBuilder) clocked(a *ast.Always, ck clock) {
 	}
 }
 
-// asyncReset is the signal of a clocked process's second edge, as in
-// always_ff @(posedge clk or negedge rst_n); empty when there is none.
-func asyncReset(a *ast.Always) string {
+// asyncReset is the signal of a clocked process's second edge, and that
+// edge, as in always_ff @(posedge clk or negedge rst_n); empty when there
+// is none.
+func asyncReset(a *ast.Always) (name, edge string) {
 	ts, ok := a.Body.(*ast.TimedStmt)
 	if !ok || ts.Control == nil {
-		return ""
+		return "", ""
 	}
 	edges := 0
 	for _, ev := range ts.Control.Events {
@@ -378,11 +382,11 @@ func asyncReset(a *ast.Always) string {
 		edges++
 		if edges == 2 {
 			if id, ok := ev.X.(*ast.Ident); ok {
-				return id.Name
+				return id.Name, ev.Edge
 			}
 		}
 	}
-	return ""
+	return "", ""
 }
 
 // isConst reports whether an expression reads no names, as '0 and 4'b1 do.

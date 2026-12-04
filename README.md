@@ -114,7 +114,8 @@ node selected is shared between windows.
 `gs` draws what the node selected in the hierarchy contains. Its ports are at
 the sides, inputs on the left and outputs on the right. Inside, instances and
 generate blocks are rectangles with their ports along their edges, registers
-are flip-flops (`D`, `Q`, the clock's `>` and an asynchronous reset `R`), and
+are flip-flops (`D`, `Q`, the clock's `>` and an asynchronous reset `R`, with
+a bubble `○` on a clock or reset that acts on a falling edge), and
 combinational logic is a cloud: one per `assign` and `always_comb`, and one
 per clocked process that does more than copy a signal, named `always_ff
 logic`, for the logic inside it that computes its flip-flops' `D` inputs. Signals flow from left to right, and wires run between the columns;
@@ -208,7 +209,7 @@ does nothing (close the tab instead).
 
 Its schematic window draws in vector graphics, with the usual symbols:
 instances are rectangles, generate blocks dashed ones, registers flip-flops
-with the clock's triangle, logic a cloud, and inside logic, AND, OR, XOR and
+with the clock's triangle (and a bubble on a falling-edge clock or reset), logic a cloud, and inside logic, AND, OR, XOR and
 NOT are gate symbols (with a bubble for an inverted one), a multiplexer a
 trapezoid with its select coming up from below, and other operators boxes.
 Wires join at dots. Everything in the terminal's schematic works the same

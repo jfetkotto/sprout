@@ -61,6 +61,11 @@ func TestSchematic(t *testing.T) {
 		!slices.Equal(in["R"], []string{"rst_n"}) || !count.In[1].Clock {
 		t.Errorf("count pins = %+v", count.In)
 	}
+	// It is clocked on posedge clk and reset on negedge rst_n: only the
+	// reset has a bubble.
+	if count.In[1].Inverted || !count.In[2].Inverted {
+		t.Errorf("count's clock and reset inverted: %v, %v", count.In[1].Inverted, count.In[2].Inverted)
+	}
 	next := cellNamed(s, CellLogic, "always_ff logic")
 	if next == nil || !slices.Equal(pinNets(next.In)["en"], []string{"en"}) ||
 		!slices.Equal(pinNets(next.In)["count"], []string{"count"}) {
@@ -212,5 +217,23 @@ func TestLogicShapes(t *testing.T) {
 	// The loop is one box from a (and n) to n.
 	if !slices.Contains(gateLabels(clouds[2].Logic()), "for") {
 		t.Errorf("loop gates = %q", gateLabels(clouds[2].Logic()))
+	}
+}
+
+// A flop clocked on a falling edge has its clock pin inverted.
+func TestNegedgeClock(t *testing.T) {
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{filepath.Join("testdata", "regs.sv")},
+		Tops:  []string{"regs"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := Build(res.Design).Roots[0].Schematic()
+	for name, want := range map[string]bool{"cnt": true, "a": false} {
+		f := cellNamed(s, CellFlop, name)
+		if f == nil || len(f.In) < 2 || !f.In[1].Clock || f.In[1].Inverted != want {
+			t.Errorf("%s: %+v, want inverted %v", name, f, want)
+		}
 	}
 }
