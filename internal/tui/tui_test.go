@@ -19,6 +19,12 @@ import (
 // each holding u_leaf, then u_fast), in a 100x20 terminal.
 func newModel(t *testing.T) *Model {
 	t.Helper()
+	return newModelWith(t, config.Default())
+}
+
+// newModelWith is newModel with the given settings.
+func newModelWith(t *testing.T, cfg config.Config) *Model {
+	t.Helper()
 	res, err := design.Load(context.Background(), design.Options{
 		Filelists: []string{filepath.Join("..", "design", "testdata", "lists", "top.f")},
 		Tops:      []string{"top"},
@@ -26,7 +32,7 @@ func newModel(t *testing.T) *Model {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := New(design.Options{}, config.Default())
+	m := New(design.Options{}, cfg)
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
 	m.Update(loadedMsg{res: res, tree: hier.Build(res.Design)})
 	return m
@@ -494,6 +500,19 @@ func TestToggleInfoPane(t *testing.T) {
 	keys(m, "ii")
 	if !m.msgError || !strings.Contains(m.msg, "80 columns") {
 		t.Errorf("msg = %q", m.msg)
+	}
+}
+
+func TestStartHidden(t *testing.T) {
+	cfg := config.Default()
+	cfg.Layout.ShowDetail = false
+	m := newModelWith(t, cfg)
+	if _, d := m.panes(); d != 0 {
+		t.Fatalf("show_detail false: detail %d, want hidden", d)
+	}
+	keys(m, "i")
+	if _, d := m.panes(); d != 40 {
+		t.Errorf("i: detail %d, want 40", d)
 	}
 }
 

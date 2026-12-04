@@ -83,6 +83,20 @@ func TestDefaultPath(t *testing.T) {
 	}
 }
 
+func TestShowDetail(t *testing.T) {
+	if !Default().Layout.ShowDetail {
+		t.Error("the detail pane should show by default")
+	}
+	cfg, err := Load(write(t, "layout:\n  detail_width: 30\n"), true)
+	if err != nil || !cfg.Layout.ShowDetail {
+		t.Errorf("show_detail left out: %+v, %v", cfg.Layout, err)
+	}
+	cfg, err = Load(write(t, "layout:\n  show_detail: false\n"), true)
+	if err != nil || cfg.Layout.ShowDetail {
+		t.Errorf("show_detail: false: %+v, %v", cfg.Layout, err)
+	}
+}
+
 func TestLayout(t *testing.T) {
 	cfg, err := Load(write(t, "layout:\n  detail_width: 48\n"), true)
 	if err != nil || cfg.Layout.DetailWidth != 48 || cfg.Theme != Default().Theme {
