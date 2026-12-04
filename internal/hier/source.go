@@ -1,6 +1,6 @@
-package tui
+package hier
 
-// blockEnd returns the line (1-based) that closes the statement starting on
+// BlockEnd returns the line (1-based) that closes the statement starting on
 // line from: the end, endcase or join that brings its begin, case or fork
 // back to the depth it started at, or for a statement without one, its
 // semicolon. An else straight after either carries the statement on, as in
@@ -10,7 +10,7 @@ package tui
 // It reads the text as tokens rather than lines, so an "end" that closes an
 // enclosing generate block on the next line is not taken as part of the
 // statement, and comments and strings that hold such words are skipped.
-func blockEnd(lines []string, from int) int {
+func BlockEnd(lines []string, from int) int {
 	depth, parens := 0, 0
 	pending := 0 // the line that closed the statement, if nothing else follows
 	inComment := false
@@ -53,8 +53,8 @@ func blockEnd(lines []string, from int) int {
 				for i < len(rs) && rs[i] != ' ' && rs[i] != '\t' {
 					i++
 				}
-			case isWordStart(r):
-				for i < len(rs) && (isWordStart(rs[i]) || rs[i] >= '0' && rs[i] <= '9' || rs[i] == '$') {
+			case isIdentStart(r):
+				for i < len(rs) && (isIdentStart(rs[i]) || rs[i] >= '0' && rs[i] <= '9' || rs[i] == '$') {
 					i++
 				}
 				word = string(rs[start:i])
@@ -86,4 +86,32 @@ func blockEnd(lines []string, from int) int {
 		}
 	}
 	return pending
+}
+
+func isIdentStart(r rune) bool {
+	return r == '_' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'
+}
+
+// SourceFile is the file a node's contents are written in: its module's,
+// or for a generate block, the file it is in.
+func (n *Node) SourceFile() string {
+	if n == nil {
+		return ""
+	}
+	if n.DefFile != "" {
+		return n.DefFile
+	}
+	return n.File
+}
+
+// SourceRange is the lines (1-based) of a logic cell's source in lines,
+// the text of its file: from its first line to the one that closes it.
+// The syntax tree records only where each statement starts, so the end is
+// found in the text. It is 0, 0 if the text does not reach the cell.
+func (c *Cell) SourceRange(lines []string) (from, to int) {
+	from, to = c.SourceLines()
+	if from < 1 || from > len(lines) {
+		return 0, 0
+	}
+	return from, max(to, min(BlockEnd(lines, from), len(lines)))
 }
