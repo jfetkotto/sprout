@@ -440,3 +440,23 @@ func TestOpenCloudSource(t *testing.T) {
 		t.Errorf("info runs on past the block:\n%s", info)
 	}
 }
+
+func TestRightClickUp(t *testing.T) {
+	m := schModel(t, 200, 40)
+	selectNamed(t, m, "u_buf")
+	keys(m, "<enter>")
+	if m.sch.node.Path != "sch_top.u_buf" {
+		t.Fatalf("in %s", m.sch.node.Path)
+	}
+	m.Update(tea.MouseClickMsg{X: 5, Y: 5, Button: tea.MouseRight})
+	if m.sch.node.Path != "sch_top" || selectedName(m) != "u_buf" {
+		t.Errorf("right click: in %s on %q", m.sch.node.Path, selectedName(m))
+	}
+	// Out of logic too.
+	selectNamed(t, m, "assign")
+	keys(m, "<enter>")
+	m.Update(tea.MouseClickMsg{X: 5, Y: 5, Button: tea.MouseRight})
+	if m.sch.cloud != nil || selectedName(m) != "assign" {
+		t.Errorf("right click in logic: cloud %v, on %q", m.sch.cloud, selectedName(m))
+	}
+}
