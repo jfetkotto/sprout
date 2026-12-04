@@ -1,6 +1,7 @@
-// sprout's web browser: the terminal browser's tree, info pane and keys in
-// a page. The whole tree comes once from /api/tree; a node's details come
-// from /api/node/N as it is selected, and searches from /api/search.
+// sprout's web browser: the terminal browser's windows, info pane and keys
+// in a page. The whole tree comes once from /api/tree; a node's details come
+// from /api/node/N as it is selected, and searches from /api/search. The
+// schematic window is in schematic.js.
 "use strict";
 
 // helpSections lists every binding. Keep it in step with keys() below, and
@@ -33,9 +34,20 @@ const helpSections = [
     ["J K", "scroll the info pane"],
     ["ctrl-w > <", "widen, narrow the tree"],
     ["ctrl-w =", "reset the split"],
+    ["gh gs", "hierarchy, schematic window"],
     ["space", "this help"],
   ]],
 ];
+
+// windows are the browser's windows, each switched to by g and its key.
+const windows = [
+  { id: "hierarchy", name: "Hierarchy", key: "h" },
+  { id: "schematic", name: "Schematic", key: "s" },
+];
+
+// helpHint is shown at the right of the status bar, for anyone who does
+// not know the keys.
+const helpHint = "Press <space> for help";
 
 const maxCount = 99999;
 const minPane = 20; // characters
@@ -55,6 +67,7 @@ let parent, isLast;
 
 // The view, as in the terminal browser's Model.
 const S = {
+  win: "hierarchy", // the window on screen
   expanded: null, // Uint8Array, by node
   rows: [], // visible nodes, in display order
   rowOf: null, // Int32Array: a node's row, or -1 when hidden
@@ -104,7 +117,6 @@ async function start() {
   }
   $("loading").hidden = true;
   measure();
-  say("Press space for the list of keys", false);
   layout();
   render();
 }
@@ -155,7 +167,8 @@ function current() {
 }
 
 function treeHeight() {
-  return Math.max(Math.floor($("tree").clientHeight / rowH), 1);
+  // The pane area, as the tree is hidden while the schematic shows.
+  return Math.max(Math.floor($("browser").clientHeight / rowH), 1);
 }
 
 const scrollOff = () => Math.min(3, Math.floor((treeHeight() - 1) / 2));
@@ -324,6 +337,7 @@ function keyName(e) {
     ArrowDown: "down", ArrowUp: "up", ArrowLeft: "left", ArrowRight: "right",
     Enter: "enter", Escape: "esc", Backspace: "backspace", " ": "space",
     PageDown: "pgdown", PageUp: "pgup", Home: "home", End: "end",
+    Tab: e.shiftKey ? "shift+tab" : "tab",
   };
   let k = named[e.key] || (e.key.length === 1 ? e.key : "");
   if (!k) return "";
@@ -337,7 +351,10 @@ function searchKey(e, k) {
       S.searching = false;
       const q = S.input || S.query; // a bare "/" repeats the last search
       if (!q) return;
-      return setQuery(q).then(() => repeatSearch(S.searchDir, 1));
+      return setQuery(q).then(() => {
+        if (S.win === "schematic") return schRepeatSearch(S.searchDir, 1);
+        return repeatSearch(S.searchDir, 1);
+      });
     }
     case "esc": case "ctrl+c": case "ctrl+[":
       S.searching = false;
@@ -380,6 +397,10 @@ function key(e, k) {
   const counted = S.count > 0, n = Math.max(S.count, 1);
   S.count = 0;
   if (k !== "esc") S.msg = "";
+  if (S.win === "schematic") {
+    const r = schKey(k, n);
+    if (r !== false) return r;
+  }
   const h = treeHeight();
 
   switch (k) {
@@ -442,8 +463,22 @@ function startSearch(dir) {
   S.searchDir = dir;
 }
 
+// setWindow shows window id; the schematic shows the node selected in the
+// hierarchy.
+function setWindow(id) {
+  S.win = id;
+  layout();
+  if (id === "schematic" && current() !== SC.node) return showSchematic(current());
+}
+
 function chord(c, n) {
   const cur = current();
+  const w = windows.find((w) => "g" + w.key === c);
+  if (w) return setWindow(w.id);
+  if (S.win === "schematic") {
+    if (c === "gg") pan(0, Infinity);
+    return; // the tree's folds are out of sight
+  }
   switch (c) {
     case "gg": moveTo(n - 1); break;
     case "zo": setExpanded(cur, true); break;
@@ -492,6 +527,8 @@ function infoChars() {
 }
 
 function layout() {
+  $("tree").hidden = S.win !== "hierarchy";
+  $("sch").hidden = S.win !== "schematic";
   $("info").classList.toggle("hidden", S.hideInfo);
   $("divider").classList.toggle("hidden", S.hideInfo);
   $("info").style.width = infoChars() + "ch";
@@ -538,21 +575,32 @@ function renderTree() {
   tree.replaceChildren(frag);
 }
 
-let shownNode = -1;
+let shownInfo = "";
 
+// renderInfo fills the info pane: the node selected in the hierarchy, or
+// what is selected in the schematic.
 async function renderInfo() {
-  const cur = current();
-  if (cur === shownNode || S.hideInfo) return;
-  shownNode = cur;
-  if (cur < 0) return $("info").replaceChildren();
-  let n = nodeCache.get(cur);
-  if (!n) {
-    n = await getJSON("api/node/" + cur);
-    nodeCache.set(cur, n);
-  }
-  if (shownNode !== cur) return; // the cursor moved on while it loaded
-  $("info").replaceChildren(infoContent(n));
+  if (S.hideInfo) return;
+  const key = S.win === "schematic"
+    ? `s/${SC.node}/${SC.cloud}/${SC.sel}/${SC.net}`
+    : "h/" + current();
+  if (key === shownInfo) return;
+  shownInfo = key;
+  const content = S.win === "schematic" ? await schInfo() : await nodeInfo(current());
+  if (shownInfo !== key) return; // the selection moved on while it loaded
+  $("info").replaceChildren(content || "");
   $("info").scrollTop = 0;
+}
+
+// nodeInfo describes node i.
+async function nodeInfo(i) {
+  if (i < 0) return null;
+  let n = nodeCache.get(i);
+  if (!n) {
+    n = await getJSON("api/node/" + i);
+    nodeCache.set(i, n);
+  }
+  return infoContent(n);
 }
 
 function infoContent(n) {
@@ -635,24 +683,38 @@ function renderStatus() {
     right.replaceChildren();
     return;
   }
-  const cur = current();
+  const cur = current(), sch = S.win === "schematic";
   if (S.msg) {
     left.textContent = S.msg;
     if (S.msgError) left.className = "error";
+  } else if (sch) {
+    left.textContent = schStatusLeft();
   } else {
     left.textContent = cur >= 0 ? pathOf(cur) : "";
   }
   const parts = [];
   const pend = showCmd();
   if (pend) parts.push(el("span", "", pend));
-  if (S.query && S.matches && S.matches.length > 0) {
+  if (!sch && S.query && S.matches && S.matches.length > 0) {
     const p = matchPos();
     parts.push(el("span", "", `[${p > 0 ? p : "-"}/${S.matches.length}]`));
   }
   if (S.errors > 0) parts.push(el("span", "error", "E" + S.errors));
   if (S.warnings > 0) parts.push(el("span", "warning", "W" + S.warnings));
-  parts.push(el("span", "", `${S.cursor + 1}/${S.rows.length}`));
-  right.replaceChildren(...parts);
+  parts.push(el("span", "", sch ? schStatusRight() : `${S.cursor + 1}/${S.rows.length}`));
+  const hint = el("span", "hint", helpHint);
+  right.replaceChildren(...parts, hint);
+  // The hint gives way to the path or message on a narrow window.
+  if (left.scrollWidth > left.clientWidth) hint.remove();
+}
+
+function renderWindows() {
+  const bar = $("windows");
+  bar.replaceChildren(...windows.map((w) => {
+    const tab = el("span", "tab" + (w.id === S.win ? " current" : ""), w.name);
+    tab.dataset.win = w.id;
+    return tab;
+  }));
 }
 
 function pathOf(i) {
@@ -661,11 +723,16 @@ function pathOf(i) {
   return names.reverse().join(".");
 }
 
+let helpFor = "";
+
 function renderHelp() {
   $("help").hidden = !S.help;
-  if (!S.help || $("help-body").childElementCount > 0) return;
+  if (!S.help || helpFor === S.win) return;
+  helpFor = S.win;
   const body = $("help-body");
-  for (const [title, keys] of helpSections) {
+  body.replaceChildren();
+  body.scrollTop = 0;
+  for (const [title, keys] of S.win === "schematic" ? schematicHelp : helpSections) {
     const s = el("section");
     s.append(el("h2", "", title));
     for (const [k, what] of keys) {
@@ -679,8 +746,10 @@ function renderHelp() {
 
 function render() {
   if (!T) return;
-  renderTree();
+  if (S.win === "schematic") renderSch();
+  else renderTree();
   renderStatus();
+  renderWindows();
   renderHelp();
   renderInfo().catch((e) => say(e.message, true));
 }
@@ -720,6 +789,14 @@ $("tree").addEventListener("wheel", (e) => {
   render();
 }, { passive: false });
 
+$("windows").addEventListener("click", (e) => {
+  const tab = e.target.closest(".tab");
+  if (!tab || S.help) return;
+  const r = setWindow(tab.dataset.win);
+  render();
+  if (r && r.then) r.then(render, (err) => { say(err.message, true); render(); });
+});
+
 $("help").addEventListener("click", (e) => {
   if (e.target === $("help")) {
     S.help = false;
@@ -748,6 +825,7 @@ $("divider").addEventListener("pointerdown", (e) => {
 window.addEventListener("resize", () => {
   if (!T) return;
   layout();
+  clampView();
   render();
 });
 

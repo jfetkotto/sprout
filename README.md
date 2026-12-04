@@ -182,9 +182,19 @@ browser. It stops on `ctrl-c`.
 | `--addr host:port` | listen here instead, such as `localhost:8080` |
 | `--no-open` | print the address without opening a browser |
 
-The page shows the same tree, info pane and status bar, in the theme's
-colours, with the same keys and mouse actions, except that `q` does nothing
-(close the tab instead). Outside macOS, browsers keep `ctrl-w` to close the
+The page shows the same windows, info pane, status bar and window bar, in
+the theme's colours, with the same keys and mouse actions, except that `q`
+does nothing (close the tab instead).
+
+Its schematic window draws in vector graphics, with the usual symbols:
+instances are rectangles, generate blocks dashed ones, registers flip-flops
+with the clock's triangle, logic a cloud, and inside logic, AND, OR, XOR and
+NOT are gate symbols (with a bubble for an inverted one), a multiplexer a
+trapezoid with its select coming up from below, and other operators boxes.
+Wires join at dots. Everything in the terminal's schematic works the same
+way, and the drawing also zooms: `+` and `-`, `=` to fit it to the window,
+or the wheel with `ctrl` (or a trackpad's pinch), round the pointer. The
+wheel alone pans, sideways with `shift`. Outside macOS, browsers keep `ctrl-w` to close the
 tab, so drag the divider to resize the panes there. The server answers only
 requests addressed to `localhost`, unless `--addr` names another interface,
 so other web sites cannot read the design through your browser.
@@ -245,7 +255,7 @@ silently ignored.
 | `internal/design` | file lists, parsing and elaboration through svparse's public packages |
 | `internal/hier` | sprout's own hierarchy model, independent of svparse types; UPF data will attach here |
 | `internal/config` | `config.yaml` |
-| `internal/schematic` | lays out a node's netlist as a schematic with routed wires |
+| `internal/schematic` | lays out a node's netlist as a schematic with routed wires, in text or SVG |
 | `internal/tui` | the bubbletea browser |
 | `internal/gui` | the web browser: an HTTP server and an embedded page |
 
