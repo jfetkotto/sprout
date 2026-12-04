@@ -2,6 +2,7 @@ package tui
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -82,15 +83,120 @@ func TestTreeGrows(t *testing.T) {
 	}
 }
 
-func TestRenderTree(t *testing.T) {
+func TestRenderScene(t *testing.T) {
 	m := New(design.Options{}, config.Default())
-	rows := strings.Split(m.renderTree(99), "\n")
-	if len(rows) != treeRows {
-		t.Fatalf("%d rows, want %d", len(rows), treeRows)
-	}
-	for i, r := range rows {
-		if w := ansi.StringWidth(r); w != treeW {
-			t.Errorf("row %d is %d wide, want %d", i, w, treeW)
+	for _, w := range []int{treeW, sceneMaxW} {
+		rows := strings.Split(m.renderScene(99, w), "\n")
+		if len(rows) != treeRows {
+			t.Fatalf("%d rows, want %d", len(rows), treeRows)
 		}
+		for i, r := range rows {
+			if got := ansi.StringWidth(r); got != w {
+				t.Errorf("width %d: row %d is %d wide", w, i, got)
+			}
+		}
+	}
+}
+
+func TestSceneWidth(t *testing.T) {
+	for term, want := range map[int]int{200: sceneMaxW, 62: sceneMaxW, 50: 48, 38: treeW, 20: treeW} {
+		if got := sceneWidth(term); got != want {
+			t.Errorf("sceneWidth(%d) = %d, want %d", term, got, want)
+		}
+	}
+}
+
+// count returns how many pixels of a scene w wide show p at frame t.
+func count(p pixel, t, w int) int {
+	n := 0
+	for y := range treeH {
+		for x := range w {
+			if sceneAt(x, y, t, w) == p {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func TestTreeInFrontOfSky(t *testing.T) {
+	ox := (sceneMaxW - treeW) / 2
+	for f := range 60 {
+		for y := range treeH {
+			for x := range treeW {
+				if p := tree.at(x, y, f); p != pxEmpty && sceneAt(x+ox, y, f, sceneMaxW) != p {
+					t.Fatalf("frame %d: the sky covers the tree at (%d, %d)", f, x, y)
+				}
+			}
+		}
+	}
+}
+
+func TestSun(t *testing.T) {
+	if count(pxSun, 0, sceneMaxW) == 0 || count(pxRay, 0, sceneMaxW) == 0 {
+		t.Error("no sun in a wide scene")
+	}
+	if count(pxSun, 0, treeW+sunRoom-1) != 0 {
+		t.Error("the sun is drawn in a scene too narrow for it")
+	}
+	// It rises while the tree grows, then stays put.
+	top := func(f int) int {
+		for y := range treeH {
+			for x := range sceneMaxW {
+				if sceneAt(x, y, f, sceneMaxW) == pxSun {
+					return y
+				}
+			}
+		}
+		return -1
+	}
+	if top(growFrames()) >= top(0) {
+		t.Errorf("sun top at %d grown, %d at the start: it should rise", top(growFrames()), top(0))
+	}
+	if top(growFrames()) != top(growFrames()+40) {
+		t.Error("the sun moves after the tree has grown")
+	}
+	// The rays twinkle.
+	if raysAt := func(f int) string {
+		var b strings.Builder
+		for y := range treeH {
+			for x := range sceneMaxW {
+				if sceneAt(x, y, f, sceneMaxW) == pxRay {
+					b.WriteString("x")
+				} else {
+					b.WriteString(".")
+				}
+			}
+		}
+		return b.String()
+	}; raysAt(growFrames()) == raysAt(growFrames()+4) {
+		t.Error("the rays do not change")
+	}
+}
+
+func TestBirdsFly(t *testing.T) {
+	for _, w := range []int{treeW, sceneMaxW} {
+		// Somewhere in the first frames every bird is out in the open.
+		seen := 0
+		for f := range 40 {
+			seen = max(seen, count(pxBird, f, w))
+		}
+		if seen < 3*3 {
+			t.Errorf("width %d: at most %d bird pixels in view, want three whole birds", w, seen)
+		}
+	}
+	// They move.
+	if birdsAt := func(f int) []int {
+		var at []int
+		for y := range treeH {
+			for x := range sceneMaxW {
+				if birdAt(x, y, f, sceneMaxW) {
+					at = append(at, y*sceneMaxW+x)
+				}
+			}
+		}
+		return at
+	}; slices.Equal(birdsAt(10), birdsAt(14)) {
+		t.Error("the birds do not move")
 	}
 }

@@ -2,7 +2,6 @@ package tui
 
 import (
 	"image/color"
-	"strings"
 
 	"charm.land/lipgloss/v2"
 )
@@ -250,27 +249,6 @@ func rustle(x, y, t int) bool {
 
 // treeRows is how many terminal rows the tree takes.
 const treeRows = treeH / 2
-
-// renderTree draws frame t of the growing tree.
-func (m *Model) renderTree(t int) string {
-	colours := map[pixel]color.Color{
-		pxTrunk:  m.st.treeTrunk,
-		pxLeaf:   m.st.treeLeaf,
-		pxShade:  m.st.treeShade,
-		pxGround: m.st.treeGround,
-	}
-	var b strings.Builder
-	for row := range treeRows {
-		if row > 0 {
-			b.WriteByte('\n')
-		}
-		for x := range treeW {
-			top, bottom := tree.at(x, 2*row, t), tree.at(x, 2*row+1, t)
-			b.WriteString(halfBlock(colours[top], colours[bottom]))
-		}
-	}
-	return b.String()
-}
 
 // halfBlock draws two stacked pixels in one cell: the upper half block in
 // the top colour over the bottom colour. An empty pixel shows the terminal's
