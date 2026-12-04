@@ -67,8 +67,8 @@ Parameters set by the instantiation are marked `*`.
 ### Mouse
 
 Drag the divider between the panes to resize them; neither pane gets
-narrower than 20 columns. Click a row to select it, and scroll with the
-wheel. sprout captures the mouse to do this, so to select text on screen hold
+narrower than 20 columns. Click a row to select it and open or close it, and
+scroll with the wheel. sprout captures the mouse to do this, so to select text on screen hold
 your terminal's override key while dragging (shift in most terminals, option
 in iTerm2 and Terminal.app).
 
