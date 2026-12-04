@@ -70,6 +70,12 @@ type Node struct {
 	// Descendants is the number of nodes below n. In preorder they are
 	// All[Index+1 : Index+1+Descendants].
 	Descendants int
+
+	// src and tree let Registers work out a node's registers on demand.
+	src      *elab.Node
+	tree     *Tree
+	regs     []Register
+	regsDone bool
 }
 
 // IsLast reports whether n is the last child of its parent. A top is never
@@ -87,6 +93,8 @@ type Tree struct {
 	// All holds every node in preorder (parents before children, siblings in
 	// source order), indexed by Node.Index.
 	All []*Node
+
+	model *sema.Model
 }
 
 // Build converts an elaborated design.
@@ -98,9 +106,12 @@ func Build(d *elab.Design) *Tree {
 	if d.Count > 0 {
 		t.All = make([]*Node, 0, d.Count)
 	}
+	if d.Comp != nil {
+		t.model = d.Comp.Model()
+	}
 	var rec func(e *elab.Node, parent *Node) *Node
 	rec = func(e *elab.Node, parent *Node) *Node {
-		n := &Node{Name: e.Name, Parent: parent, Index: len(t.All)}
+		n := &Node{Name: e.Name, Parent: parent, Index: len(t.All), src: e, tree: t}
 		if parent == nil {
 			n.Path = e.Name
 		} else {
