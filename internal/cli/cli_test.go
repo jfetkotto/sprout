@@ -5,6 +5,7 @@ import (
 	"flag"
 	"io"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -18,6 +19,19 @@ func TestParse(t *testing.T) {
 		!slices.Equal(d.IncludeDirs, []string{"inc"}) || !slices.Equal(d.Defines, []string{"X=1"}) ||
 		!slices.Equal(d.Files, []string{"extra.sv"}) {
 		t.Errorf("design options = %+v", d)
+	}
+}
+
+func TestParseGrow(t *testing.T) {
+	s, err := Parse([]string{"-f", "a.f", "--grow"}, io.Discard)
+	if err != nil || !s.UI.FullGrow {
+		t.Errorf("--grow: %+v, %v", s, err)
+	}
+	if s, _ := Parse([]string{"-f", "a.f"}, io.Discard); s.UI.FullGrow {
+		t.Error("FullGrow set without --grow")
+	}
+	if strings.Contains(usage, "grow") {
+		t.Error("--grow is hidden, but the usage mentions it")
 	}
 }
 
