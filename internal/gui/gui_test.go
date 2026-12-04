@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -209,5 +210,82 @@ func TestServe(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "Serving "+opened) {
 		t.Errorf("output = %q", out.String())
+	}
+}
+
+func schOptions(t *testing.T) Options {
+	t.Helper()
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{filepath.Join("..", "hier", "testdata", "sch.sv")},
+		Tops:  []string{"sch_top"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Options{Tree: hier.Build(res.Design), Result: res, Theme: config.Default().Theme}
+}
+
+func objectNamed(s schematicJSON, name string) *objectJSON {
+	for i := range s.Objects {
+		if s.Objects[i].Name == name {
+			return &s.Objects[i]
+		}
+	}
+	return nil
+}
+
+func TestSchematic(t *testing.T) {
+	opts := schOptions(t)
+	h := newHandler(opts, true)
+	var s schematicJSON
+	if code := get(t, h, "/api/schematic/0", &s); code != http.StatusOK {
+		t.Fatalf("status %d", code)
+	}
+	if !strings.HasPrefix(s.SVG, "<svg") || s.Width <= 0 || s.Cloud != -1 {
+		t.Errorf("svg %.40q, width %d, cloud %d", s.SVG, s.Width, s.Cloud)
+	}
+	// An instance knows its node, and its pins their nets.
+	buf := objectNamed(s, "u_buf")
+	if buf == nil || buf.Kind != "instance" || buf.Node < 0 || opts.Tree.All[buf.Node].Name != "u_buf" {
+		t.Fatalf("u_buf = %+v", buf)
+	}
+	if len(buf.In) != 1 || buf.In[0].Name != "a" || s.Nets[buf.In[0].Net].Name != "held" {
+		t.Errorf("u_buf's pins = %+v", buf.In)
+	}
+	// The net held is driven by the flop held and goes to u_buf.
+	held := s.Nets[buf.In[0].Net]
+	if len(held.Drivers) != 1 || s.Objects[held.Drivers[0].Obj].Name != "held" || !held.Drivers[0].Out {
+		t.Errorf("held's drivers = %+v", held.Drivers)
+	}
+	// A port has its direction and its info.
+	limit := objectNamed(s, "limit")
+	if limit == nil || limit.Kind != "port" || limit.Dir != "in" || len(limit.Out) != 1 {
+		t.Errorf("limit = %+v", limit)
+	}
+	if !slices.Contains(limit.Info, [2]string{"width", "8 bits"}) {
+		t.Errorf("limit's info = %q", limit.Info)
+	}
+	// Logic can be opened, and has its source.
+	assign := objectNamed(s, "assign")
+	if assign == nil || assign.Cell < 0 || assign.Source == nil || assign.Source.From != 16 ||
+		!strings.Contains(assign.Source.Lines[0], "assign hit") {
+		t.Fatalf("assign = %+v", assign)
+	}
+	var g schematicJSON
+	if code := get(t, h, "/api/schematic/0?cloud="+strconv.Itoa(assign.Cell), &g); code != http.StatusOK {
+		t.Fatalf("cloud: status %d", code)
+	}
+	if g.CloudName != "assign" || g.Source == nil || objectNamed(g, "==") == nil || objectNamed(g, "hit") == nil {
+		t.Errorf("gates = %+v", g.Objects)
+	}
+	// Only logic opens.
+	flop := slices.IndexFunc(opts.Tree.All[0].Schematic().Cells, func(c *hier.Cell) bool { return c.Kind == hier.CellFlop })
+	if code := get(t, h, "/api/schematic/0?cloud="+strconv.Itoa(flop), nil); flop < 0 || code != http.StatusNotFound {
+		t.Errorf("a flop's gates: status %d", code)
+	}
+	for _, path := range []string{"/api/schematic/99", "/api/schematic/x", "/api/schematic/0?cloud=-2", "/api/schematic/0?cloud=99"} {
+		if code := get(t, h, path, nil); code == http.StatusOK {
+			t.Errorf("%s: status %d", path, code)
+		}
 	}
 }
