@@ -82,3 +82,14 @@ func TestDefaultPath(t *testing.T) {
 		t.Errorf("without XDG_CONFIG_HOME: %s", p)
 	}
 }
+
+func TestLayout(t *testing.T) {
+	cfg, err := Load(write(t, "layout:\n  detail_width: 48\n"), true)
+	if err != nil || cfg.Layout.DetailWidth != 48 || cfg.Theme != Default().Theme {
+		t.Errorf("layout: %+v, %v", cfg, err)
+	}
+	_, err = Load(write(t, "layout:\n  detail_width: -3\n"), true)
+	if err == nil || !strings.Contains(err.Error(), "layout.detail_width") {
+		t.Errorf("negative width: err = %v", err)
+	}
+}
