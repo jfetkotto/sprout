@@ -192,11 +192,12 @@ func (m *Model) growHold() int {
 	return int(math.Ceil(float64(tree.maxDist)/growPerFrame)) + growPause
 }
 
-// loadingKey handles a key on the loading screen: esc quits, and any other
-// key stops waiting for the tree, showing the design as soon as it is ready
-// (at once if it already is).
+// loadingKey handles a key on the loading screen: esc and q quit, and any
+// other key stops waiting for the tree, showing the design as soon as it is
+// ready (at once if it already is).
 func (m *Model) loadingKey(k tea.KeyPressMsg) tea.Cmd {
-	if k.String() == "esc" {
+	switch k.String() {
+	case "esc", "q":
 		return tea.Quit
 	}
 	m.fullGrow = false

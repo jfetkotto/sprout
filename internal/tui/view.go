@@ -53,9 +53,9 @@ func (m *Model) loadingView() string {
 	if m.loaded != nil {
 		verb = " Elaborated " // waiting for the tree (--grow)
 	}
-	hint := "  (esc to quit)"
+	hint := "  (q to quit)"
 	if m.fullGrow {
-		hint = "  (any key to skip, esc to quit)"
+		hint = "  (any key to skip, q to quit)"
 	}
 	line := m.st.title.Render(spinner[m.spin%len(spinner)]) + verb + what + from + m.st.label.Render(hint)
 	if m.width == 0 || m.height == 0 {
