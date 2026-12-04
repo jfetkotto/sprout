@@ -53,7 +53,7 @@ type Layout struct {
 type Loading struct {
 	// FullGrow keeps the loading screen up until its tree has finished
 	// growing, even when the design loads sooner, as the --grow flag does.
-	// Any key but esc skips the wait.
+	// Any key but q and esc skips the wait.
 	FullGrow bool `yaml:"full_grow"`
 }
 
