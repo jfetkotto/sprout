@@ -430,7 +430,7 @@ func TestSelectCloudSource(t *testing.T) {
 	m := schModel(t, 200, 40)
 	selectNamed(t, m, "assign")
 	info := ansi.Strip(strings.Join(m.infoLines(80), "\n"))
-	for _, want := range []string{"kind", "logic", "16 ", "assign hit = (count == limit);"} {
+	for _, want := range []string{"kind", "logic", "────", "Source  line 16", "16 ", "assign hit = (count == limit);"} {
 		if !strings.Contains(info, want) {
 			t.Errorf("info lacks %q:\n%s", want, info)
 		}
@@ -442,7 +442,7 @@ func TestOpenCloudSource(t *testing.T) {
 	selectNamed(t, m, "next state")
 	keys(m, "<enter>")
 	info := ansi.Strip(strings.Join(m.infoLines(80), "\n"))
-	for _, want := range []string{"12 ", "always_ff", "14 ", "count + 1'b1"} {
+	for _, want := range []string{"Source  lines 12-14", "12 ", "always_ff", "14 ", "count + 1'b1"} {
 		if !strings.Contains(info, want) {
 			t.Errorf("info lacks %q:\n%s", want, info)
 		}
