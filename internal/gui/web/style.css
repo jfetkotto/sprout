@@ -42,6 +42,11 @@ body {
 #info .star { color: var(--match); }
 #info section { margin-top: var(--row); }
 #info section > div { white-space: pre; }
+#info h1.port { color: var(--status-fg); }
+#info section.source hr { border: none; border-top: 1px solid var(--border); margin: 0 0 0.3em; }
+#info .source-head .title { color: var(--instance); font-weight: bold; }
+#info section.source pre { margin: var(--row) 0 0; font: inherit; white-space: pre; }
+#info .kw { color: var(--module); font-weight: bold; }
 
 #status {
   height: var(--row); display: flex; justify-content: space-between; white-space: pre;
@@ -50,7 +55,15 @@ body {
 #status-left { overflow: hidden; text-overflow: ellipsis; }
 #status .error { color: var(--error); }
 #status .warning { color: var(--warning); }
+#status-right { flex: none; }
 #status-right span + span { margin-left: 2ch; }
+#status .hint { opacity: 0.6; }
+
+/* The window bar, under the status bar. */
+#windows { height: var(--row); white-space: pre; background: var(--status-bg); overflow: hidden; }
+#windows .tab { padding: 0 1ch; cursor: pointer; color: var(--status-fg); }
+#windows .tab.current { background: var(--selected-bg); color: var(--selected-fg); font-weight: bold; }
+#tree[hidden], #sch[hidden] { display: none; }
 
 #help { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
 #help[hidden] { display: none; }
@@ -71,3 +84,40 @@ body {
 #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); }
 #loading[hidden] { display: none; }
 #loading.error { color: var(--error); }
+
+/* The schematic window. The SVG comes from the server; its parts are
+   styled here, in the theme's colours. */
+#sch { flex: 1; min-width: 20ch; overflow: hidden; position: relative; outline: none; cursor: grab; }
+#sch.dragging { cursor: grabbing; }
+#sch-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.sch { overflow: visible; font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+.sch text { font-size: 10px; fill: var(--status-fg); user-select: none; }
+.sch .name { font-size: 12px; fill: var(--instance); font-weight: bold; }
+.sch .block .name { fill: var(--block); }
+.sch .flop .name { fill: var(--param); }
+.sch .port .name { fill: var(--status-fg); }
+.sch .label { fill: var(--module); }
+.sch .pin { fill: var(--label); cursor: pointer; }
+.sch .op { font-size: 12px; fill: var(--status-fg); }
+.sch .op-small { font-size: 8px; fill: var(--label); }
+.sch .const { fill: var(--param); }
+.sch .box { fill: none; stroke: var(--instance); stroke-width: 1.5; }
+.sch .block .box { stroke: var(--block); stroke-dasharray: 5 3; }
+.sch .flop-shape { fill: none; stroke: var(--param); stroke-width: 1.5; }
+.sch .clock { fill: none; stroke: var(--param); stroke-width: 1.2; }
+.sch .cloud { fill: none; stroke: var(--module); stroke-width: 1.3; }
+.sch .gate-shape { fill: none; stroke: var(--status-fg); stroke-width: 1.4; }
+.sch .gate-line { fill: none; stroke: var(--guide); stroke-width: 1.2; }
+.sch .port-shape { fill: none; stroke: var(--status-fg); stroke-width: 1.3; }
+.sch .wire { fill: none; stroke: var(--guide); stroke-width: 1.2; }
+.sch .dot { fill: var(--guide); }
+.sch .hit { fill: none; stroke: transparent; stroke-width: 9; cursor: pointer; }
+.sch .pinhit { fill: transparent; cursor: pointer; }
+.sch .obj { cursor: pointer; }
+.sch .obj .box, .sch .obj .flop-shape, .sch .obj .gate-shape, .sch .obj .cloud, .sch .obj .port-shape { pointer-events: all; }
+.sch .net.lit .wire { stroke: var(--match); stroke-width: 2.2; }
+.sch .net.lit .dot { fill: var(--match); }
+.sch .obj.selected .box, .sch .obj.selected .flop-shape, .sch .obj.selected .gate-shape,
+.sch .obj.selected .cloud, .sch .obj.selected .port-shape { stroke: var(--selected-bg); stroke-width: 2.5; }
+.sch .obj.selected .name { fill: var(--selected-bg); }
+.sch .obj.match .name, .sch .obj.match .label { fill: var(--match); text-decoration: underline; }
