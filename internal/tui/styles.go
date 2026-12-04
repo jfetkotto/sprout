@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"image/color"
+
 	"charm.land/lipgloss/v2"
 
 	"github.com/jfetkotto/sprout/internal/config"
@@ -12,6 +14,8 @@ type styles struct {
 	status, statusErr, statusWarn  lipgloss.Style
 	border, guide, label, title    lipgloss.Style
 	errText                        lipgloss.Style
+
+	treeTrunk, treeLeaf, treeShade, treeGround color.Color
 }
 
 func newStyles(t config.Theme) styles {
@@ -33,5 +37,9 @@ func newStyles(t config.Theme) styles {
 		label:      fg(t.Label),
 		title:      fg(t.Instance).Bold(true),
 		errText:    fg(t.Error),
+		treeTrunk:  c(t.TreeTrunk),
+		treeLeaf:   c(t.TreeLeaf),
+		treeShade:  c(t.TreeShade),
+		treeGround: c(t.TreeGround),
 	}
 }

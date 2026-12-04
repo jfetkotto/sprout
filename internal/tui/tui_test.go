@@ -349,26 +349,52 @@ func TestEscClearsHighlights(t *testing.T) {
 }
 
 func TestLoadingViewCentred(t *testing.T) {
-	m := New(design.Options{Tops: []string{"soc_top"}}, config.Default())
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	lines := strings.Split(m.View().Content, "\n")
-	if len(lines) != 24 {
-		t.Fatalf("view has %d lines, want 24", len(lines))
-	}
-	row := -1
-	for i, l := range lines {
-		if strings.Contains(l, "Elaborating soc_top") {
-			row = i
+	for _, c := range []struct {
+		w, h int
+		tree bool
+	}{
+		{80, 24, true},  // room for the tree
+		{80, 10, false}, // too short: the text alone
+		{30, 24, false}, // too narrow
+	} {
+		m := New(design.Options{Tops: []string{"soc_top"}}, config.Default())
+		m.Update(tea.WindowSizeMsg{Width: c.w, Height: c.h})
+		m.spin = 99 // fully grown, so the tree's rows are not blank
+		lines := strings.Split(ansi.Strip(m.View().Content), "\n")
+		if len(lines) != c.h {
+			t.Fatalf("%dx%d: view has %d lines", c.w, c.h, len(lines))
 		}
-	}
-	if row < 10 || row > 13 {
-		t.Errorf("text on row %d of 24, want the middle", row)
-	}
-	text := ansi.Strip(lines[row])
-	left := len(text) - len(strings.TrimLeft(text, " "))
-	right := len(text) - len(strings.TrimRight(text, " "))
-	if left < 1 || left-right > 1 || right-left > 1 {
-		t.Errorf("text not centred: %d spaces left, %d right: %q", left, right, text)
+		first, last, textRow := -1, -1, -1
+		for i, l := range lines {
+			if strings.TrimSpace(l) != "" {
+				if first < 0 {
+					first = i
+				}
+				last = i
+			}
+			if strings.Contains(l, "Elaborating") {
+				textRow = i
+			}
+		}
+		if textRow != last {
+			t.Errorf("%dx%d: the text is not the bottom of the block", c.w, c.h)
+		}
+		// Centred vertically: as many blank rows above as below, give or
+		// take one.
+		if above, below := first, c.h-1-last; above-below > 1 || below-above > 1 {
+			t.Errorf("%dx%d: %d blank rows above, %d below", c.w, c.h, above, below)
+		}
+		if hasTree := strings.ContainsAny(strings.Join(lines, ""), "▀▄█"); hasTree != c.tree {
+			t.Errorf("%dx%d: tree shown %v, want %v", c.w, c.h, hasTree, c.tree)
+		}
+		text := lines[textRow]
+		if c.w >= 40 {
+			left := len(text) - len(strings.TrimLeft(text, " "))
+			right := len(text) - len(strings.TrimRight(text, " "))
+			if left-right > 1 || right-left > 1 {
+				t.Errorf("%dx%d: text not centred: %d left, %d right", c.w, c.h, left, right)
+			}
+		}
 	}
 }
 
