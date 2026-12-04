@@ -1,0 +1,34 @@
+# sprout settings, written by `sprout init`. Every key is optional: delete
+# one to use its default. A colour is "#rrggbb", "#rgb" or an ANSI colour
+# number (0 to 255).
+
+theme:
+  instance: "#89b4fa"     # instance names
+  module: "#a6adc8"       # (module names)
+  block: "#f9e2af"        # generate blocks
+  param: "#94e2d5"        # parameter values
+  selected_fg: "#1e1e2e"  # the cursor row
+  selected_bg: "#89b4fa"
+  match: "#f38ba8"        # search matches
+  status_fg: "#cdd6f4"    # the status bar
+  status_bg: "#313244"
+  border: "#45475a"       # the pane divider
+  guide: "#585b70"        # tree lines
+  label: "#7f849c"        # labels and fold markers
+  error: "#f38ba8"        # error count and messages
+  warning: "#fab387"      # warning count
+  tree_trunk: "#a87f5f"   # the tree on the loading screen
+  tree_leaf: "#a6e3a1"
+  tree_shade: "#5e9e63"   # leaves in shadow
+  tree_ground: "#6c5b4b"
+  sky_sun: "#f9e2af"      # the sun on the loading screen
+  sky_rays: "#fab387"
+  sky_bird: "#9399b2"
+  sky_cloud: "#cdd6f4"
+
+loading:
+  whimsical_loading: false  # true grows a tree while loading, then waits for a key
+
+layout:
+  info_width: 0           # starting width of the info pane; 0 sizes it from the terminal
+  show_info: true         # false starts with the info pane hidden (i shows it)

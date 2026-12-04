@@ -17,6 +17,7 @@ const usage = `sprout: Structural Peek at RTL Organisation and UPF Topology
 
 Usage:
   sprout [flags] [files...]   browse the elaborated hierarchy in the terminal
+  sprout init                 write the default settings file to edit
   sprout gui [flags]          browse it in a web browser (not implemented yet)
   sprout version              print the version
 
