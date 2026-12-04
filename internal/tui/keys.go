@@ -43,6 +43,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return tea.Quit
 	case "esc":
 		m.msg = ""
+		m.clearHighlights()
 	case "j", "down":
 		m.moveTo(m.cursor + n)
 	case "k", "up":
@@ -246,12 +247,24 @@ func (m *Model) setQuery(q string) {
 	}
 }
 
+// clearHighlights is esc, like vim's :nohlsearch: matches stop being
+// highlighted, but the query is kept so n and N can search again.
+func (m *Model) clearHighlights() {
+	for _, i := range m.matches {
+		m.isMatch[i] = false
+	}
+	m.matches = nil
+}
+
 // repeatSearch jumps n matches on in direction dir from the cursor, wrapping
 // at either end of the tree.
 func (m *Model) repeatSearch(dir, n int) {
 	if m.query == "" {
 		m.say("No previous search", true)
 		return
+	}
+	if m.matches == nil {
+		m.setQuery(m.query) // highlights were cleared with esc
 	}
 	if len(m.matches) == 0 {
 		m.say("Pattern not found: "+m.query, true)

@@ -48,7 +48,7 @@ whatever elaborated; the status bar counts errors (`E`) and warnings (`W`).
 | `/` `?` | search forward, backward |
 | `n` `N` | next, previous match (wraps at either end) |
 | `*` `#` | search for the module under the cursor: its other instances |
-| `esc` | clear the message, or cancel the search prompt |
+| `esc` | clear search highlights and the message; in the prompt, cancel it. `n` and `N` still repeat the last search |
 | `q`, `ctrl-c` | quit |
 
 A search looks through the whole tree, not only the open part, and opens
