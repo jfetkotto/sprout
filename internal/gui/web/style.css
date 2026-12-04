@@ -113,6 +113,8 @@ body {
 .sch .dot { fill: var(--guide); }
 .sch .hit { fill: none; stroke: transparent; stroke-width: 9; cursor: pointer; }
 .sch .pinhit { fill: transparent; cursor: pointer; }
+.sch .pin.lit { fill: var(--match); font-weight: bold; }
+.sch .pinhit.lit { fill: var(--match); fill-opacity: 0.2; }
 .sch .obj { cursor: pointer; }
 .sch .obj .box, .sch .obj .flop-shape, .sch .obj .gate-shape, .sch .obj .cloud, .sch .obj .port-shape { pointer-events: all; }
 .sch .net.lit .wire { stroke: var(--match); stroke-width: 2.2; }

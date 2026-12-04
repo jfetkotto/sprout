@@ -19,9 +19,11 @@ const schematicHelp = [
   ]],
   ["Select", [
     ["tab shift-tab", "next, previous object"],
-    ["enter", "open an instance, block or logic"],
+    ["enter", "open an instance, block or logic; follow a pin"],
     ["backspace u", "up to the parent"],
-    ["[ ]", "net's driver, next load"],
+    ["( )", "previous, next pin of the selection"],
+    ["gd", "the highlighted net's driver"],
+    ["[ ]", "its previous, next load"],
     ["esc", "clear the selection"],
   ]],
   ["Search", [
@@ -30,8 +32,8 @@ const schematicHelp = [
     ["* #", "search for the selected module"],
   ]],
   ["Mouse", [
-    ["click", "select; a wire's net; follow a pin"],
-    ["double-click", "open"],
+    ["click", "select; a wire's net; a pin and its net"],
+    ["double-click", "open; follow a pin"],
     ["right-click", "up to the parent"],
     ["drag, wheel", "pan; shift-wheel sideways"],
     ["ctrl-wheel", "zoom"],
@@ -60,8 +62,13 @@ const SC = {
   scale: 1,
   shownScale: 0, // the zoom the SVG was last sized for
   sel: -1,
+  // The selected object's pin highlighted (k+1 for input k, -(k+1) for
+  // output k), or 0.
+  pin: 0,
   net: -1, // the highlighted net, or -1
-  load: -1, // the load of it last jumped to, for ] to go on from
+  // The load of it last jumped to, or whose pin is highlighted, for ] and
+  // [ to go on from.
+  load: -1,
   labelled: null, // the net group whose name is written along it
   matches: null,
   matchKey: "",
@@ -86,7 +93,7 @@ async function schData(node, cloud) {
 async function showSchematic(node, cloud = -1) {
   if (node < 0) return;
   const d = await schData(node, cloud);
-  Object.assign(SC, { node, cloud, data: d, sel: -1, net: -1, load: -1, x: 0, y: 0, scale: 1, hideMatches: false });
+  Object.assign(SC, { node, cloud, data: d, sel: -1, pin: 0, net: -1, load: -1, x: 0, y: 0, scale: 1, hideMatches: false });
   const canvas = $("sch-canvas");
   canvas.innerHTML = d.svg;
   SC.svg = canvas.firstElementChild;
@@ -139,7 +146,47 @@ function fit() {
 // all in view.
 function selectObject(i) {
   SC.sel = i;
+  SC.pin = 0;
   scrollTo(...SC.data.objects[i].box);
+}
+
+// highlightPin selects object i with its pin highlighted (0 for a port,
+// which is a pin itself), and lights the pin's net, which ] and [ then go
+// on from.
+function highlightPin(i, pin) {
+  const o = SC.data.objects[i];
+  selectObject(i);
+  SC.pin = pin;
+  SC.load = -1;
+  const p = o.kind === "port" ? (o.in[0] || o.out[0]) : pinOf(o, pin);
+  SC.net = p ? p.net : -1;
+  if (SC.net < 0) return;
+  SC.data.nets[SC.net].loads.forEach((e, k) => {
+    if (e.obj === i && endPin(e) === pin) SC.load = k;
+  });
+}
+
+const pinOf = (o, pin) => (pin > 0 ? o.in[pin - 1] : pin < 0 ? o.out[-pin - 1] : null);
+
+// endPin is the pin where a net meets an object, numbered as SC.pin is;
+// 0 for a port.
+function endPin(e) {
+  if (SC.data.objects[e.obj].kind === "port") return 0;
+  return e.out ? -(e.pin + 1) : e.pin + 1;
+}
+
+// stepPin highlights the selection's next (dir 1) or previous pin, inputs
+// then outputs, wrapping round.
+function stepPin(dir) {
+  const o = selObj();
+  if (!o) return say("Select something to step through its pins first", true);
+  if (o.kind === "port") return highlightPin(SC.sel, 0);
+  const pins = [...o.in.map((_, k) => k + 1), ...o.out.map((_, k) => -(k + 1))];
+  if (pins.length === 0) return say(o.name + " has no pins", true);
+  let at = pins.indexOf(SC.pin);
+  if (at < 0) at = dir < 0 ? pins.length - 1 : 0;
+  else at = (at + dir + pins.length) % pins.length;
+  highlightPin(SC.sel, pins[at]);
 }
 
 // scrollTo brings the box at (bx, by), bw by bh in the drawing's pixels, to
@@ -186,20 +233,23 @@ function schKey(k, n) {
       selectObject((((i + step) % len) + len) % len);
       break;
     }
-    case "enter": return openSelected();
+    case "enter": {
+      const o = selObj();
+      if (o && (o.kind === "port" || SC.pin !== 0)) return follow(SC.sel, SC.pin);
+      return openSelected();
+    }
     case "backspace": case "u": return schUp();
     case "esc":
       S.msg = "";
       SC.sel = SC.net = -1;
+      SC.pin = 0;
       SC.hideMatches = true;
       break;
-    case "[":
+    case "(": stepPin(-1); break;
+    case ")": stepPin(1); break;
+    case "[": case "]":
       if (SC.net < 0) say("Click a wire or a pin to pick a net first", true);
-      else jumpToDriver(SC.net);
-      break;
-    case "]":
-      if (SC.net < 0) say("Click a wire or a pin to pick a net first", true);
-      else jumpToLoad(SC.net);
+      else jumpToLoad(SC.net, k === "]" ? 1 : -1);
       break;
     case "n": return schRepeatSearch(S.searchDir, n);
     case "N": return schRepeatSearch(-S.searchDir, n);
@@ -292,21 +342,28 @@ function jumpToDriver(ni) {
   if (n.drivers.length === 0) return say(n.name + " has no driver here", true);
   const e = n.drivers[0];
   selectObject(e.obj);
+  SC.pin = endPin(e);
   say(`${n.name} is driven by ${endName(e)}`, false);
 }
 
-function jumpToLoad(ni) {
+// jumpToLoad highlights net ni and selects its next load (dir 1) or its
+// previous one (-1), wrapping round, with the pin the net meets.
+function jumpToLoad(ni, dir = 1) {
   const n = SC.data.nets[ni];
   if (n.loads.length === 0) {
     SC.net = ni;
     SC.load = -1;
     return say(n.name + " goes nowhere here", true);
   }
-  const next = SC.net === ni ? (SC.load + 1) % n.loads.length : 0;
+  const len = n.loads.length;
+  let next;
+  if (SC.net !== ni || SC.load < 0) next = dir < 0 ? len - 1 : 0;
+  else next = (SC.load + dir + len) % len;
   SC.net = ni;
   SC.load = next;
   const e = n.loads[next];
   selectObject(e.obj);
+  SC.pin = endPin(e);
   say(`${n.name} goes to ${endName(e)} (${next + 1} of ${n.loads.length})`, false);
 }
 
@@ -451,6 +508,9 @@ function renderSch() {
   $("sch-canvas").style.transform = `translate(${Math.round(SC.x)}px, ${Math.round(SC.y)}px)`;
   for (const e of SC.svg.querySelectorAll(".selected, .lit, .match")) e.classList.remove("selected", "lit", "match");
   if (SC.sel >= 0) SC.objEls[SC.sel]?.classList.add("selected");
+  if (SC.sel >= 0 && SC.pin !== 0) {
+    for (const e of SC.svg.querySelectorAll(`[data-obj="${SC.sel}"][data-pin="${SC.pin}"]`)) e.classList.add("lit");
+  }
   const lit = SC.netEls[SC.net];
   if (lit) {
     lit.classList.add("lit");
@@ -474,11 +534,16 @@ function schStatusLeft() {
 }
 
 // schShown names what is selected, or with nothing selected the highlighted
-// net, for the status line, so it can be read without the info pane: an
-// instance with its module, a gate or constant by its symbol, a port or net
-// marked as one.
+// net, for the status line, so it can be read without the info pane: a
+// highlighted pin with its net, an instance with its module, a gate or
+// constant by its symbol, a port or net marked as one.
 function schShown() {
   const o = selObj();
+  if (o && o.kind !== "port" && SC.pin !== 0) {
+    const p = pinOf(o, SC.pin);
+    const name = `${o.name}.${p ? p.name : "?"}`;
+    return SC.net >= 0 ? `${name} (net ${SC.data.nets[SC.net].name})` : name;
+  }
   if (o) {
     if (o.kind === "port") return `port ${o.name}`;
     if (o.kind === "instance") return `${o.name} (${o.label})`;
@@ -601,21 +666,23 @@ function act(r) {
   if (r && r.then) r.then(render, (err) => { say(err.message, true); render(); });
 }
 
-// schClick handles a click on target: a pin or port follows its signal,
-// an object is selected, and a wire highlights its net.
+// schClick handles a click on target: a pin or port is highlighted with
+// its net, an object is selected, and a wire highlights its net.
 function schClick(target) {
   const pin = target.closest("[data-pin]");
   const obj = target.closest("[data-obj]");
   const net = target.closest("[data-net]");
   S.msg = "";
-  if (pin) return follow(Number(pin.dataset.obj), Number(pin.dataset.pin));
+  if (pin) return highlightPin(Number(pin.dataset.obj), Number(pin.dataset.pin));
   if (obj) {
     const i = Number(obj.dataset.obj);
-    if (SC.data.objects[i].kind === "port") return follow(i, 0);
+    if (SC.data.objects[i].kind === "port") return highlightPin(i, 0);
     SC.sel = i;
+    SC.pin = 0;
     return;
   }
   SC.sel = -1;
+  SC.pin = 0;
   if (net) {
     SC.net = Number(net.dataset.net);
     SC.load = -1;
@@ -650,10 +717,15 @@ function schClick(target) {
     pane.classList.remove("dragging");
     if (!d.moved) act(schClick(e.target));
   });
+  // A double click opens an object, and follows a pin or port.
   pane.addEventListener("dblclick", (e) => {
     const obj = e.target.closest("[data-obj]");
-    if (!obj || e.target.closest("[data-pin]") || !SC.data) return;
-    SC.sel = Number(obj.dataset.obj);
+    if (!obj || !SC.data) return;
+    const i = Number(obj.dataset.obj), pin = e.target.closest("[data-pin]");
+    if (pin) return act(follow(i, Number(pin.dataset.pin)));
+    if (SC.data.objects[i].kind === "port") return act(follow(i, 0));
+    SC.sel = i;
+    SC.pin = 0;
     act(openSelected());
   });
   pane.addEventListener("contextmenu", (e) => {

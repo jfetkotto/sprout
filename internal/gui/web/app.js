@@ -477,6 +477,10 @@ function chord(c, n) {
   if (w) return setWindow(w.id);
   if (S.win === "schematic") {
     if (c === "gg") pan(0, Infinity);
+    if (c === "gd") {
+      if (SC.net < 0) say("Click a wire or a pin to pick a net first", true);
+      else jumpToDriver(SC.net);
+    }
     return; // the tree's folds are out of sight
   }
   switch (c) {

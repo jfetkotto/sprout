@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -29,8 +30,11 @@ type schState struct {
 	// x and y scroll the drawing; sel is the selected object, or -1.
 	x, y int
 	sel  int
+	// pin is the selected object's pin highlighted, numbered as Glyph.Pin
+	// numbers them (inputs from 1, outputs from -1), or 0.
+	pin int
 	// net is the net highlighted, or -1; load is the load of it last
-	// jumped to, so jumping again goes on to the next.
+	// jumped to (or whose pin is highlighted), so ] and [ go on from it.
 	net  int
 	load int
 	// matches are the objects the search query matches in the drawing
@@ -47,9 +51,10 @@ type schState struct {
 	labelNet int
 	// drag is set while the drawing is held with the mouse to pan it.
 	drag *schDrag
-	// lastClick and lastObj spot a double click.
+	// lastClick, lastObj and lastPin spot a double click.
 	lastClick time.Time
 	lastObj   int
+	lastPin   int
 }
 
 type schDrag struct{ x, y, fromX, fromY int }
@@ -157,9 +162,89 @@ func (m *Model) selectObject(i int) {
 	if d == nil || len(d.Objects) == 0 {
 		return
 	}
-	m.sch.sel = i
+	m.sch.sel, m.sch.pin = i, 0
 	o := d.Objects[i]
 	m.scrollTo(o.X, o.Y, o.W, o.H)
+}
+
+// highlightPin selects object i with its pin highlighted (0 for a port,
+// which is a pin itself), and lights the pin's net, which ] and [ then go
+// on from.
+func (m *Model) highlightPin(i, pin int) {
+	d := m.drawing()
+	m.selectObject(i)
+	m.sch.pin = pin
+	m.sch.net, m.sch.load = -1, -1
+	o := d.Objects[i]
+	switch {
+	case o.Port != nil:
+		m.sch.net = d.NetNamed(o.Port.NetName())
+	case pin != 0:
+		if p := cellPin(o.Cell, pin); len(p.Nets) > 0 {
+			m.sch.net = d.NetNamed(p.Nets[0])
+		}
+	}
+	if m.sch.net < 0 {
+		return
+	}
+	for k, e := range d.Nets[m.sch.net].Loads {
+		if e.Obj == i && endPin(e) == pin {
+			m.sch.load = k
+		}
+	}
+}
+
+// cellPin is a cell's pin numbered as Glyph.Pin numbers them.
+func cellPin(c *hier.Cell, pin int) hier.Pin {
+	if pin > 0 {
+		return c.In[pin-1]
+	}
+	return c.Out[-pin-1]
+}
+
+// endPin is the pin, numbered as Glyph.Pin numbers them, where a net meets
+// an object; 0 for a port.
+func endPin(e schematic.End) int {
+	o := e.Pin + 1
+	if e.Out {
+		return -o
+	}
+	return o
+}
+
+// stepPin highlights the selected object's next (dir 1) or previous pin,
+// inputs then outputs, wrapping round.
+func (m *Model) stepPin(dir int) {
+	o := m.selectedObject()
+	if o == nil {
+		m.say("Select something to step through its pins first", true)
+		return
+	}
+	if o.Port != nil {
+		m.highlightPin(m.sch.sel, 0)
+		return
+	}
+	var pins []int
+	for k := range o.Cell.In {
+		pins = append(pins, k+1)
+	}
+	for k := range o.Cell.Out {
+		pins = append(pins, -(k + 1))
+	}
+	if len(pins) == 0 {
+		m.say(o.Cell.Name+" has no pins", true)
+		return
+	}
+	at := slices.Index(pins, m.sch.pin)
+	switch {
+	case at < 0 && dir < 0:
+		at = len(pins) - 1
+	case at < 0:
+		at = 0
+	default:
+		at = (at + dir + len(pins)) % len(pins)
+	}
+	m.highlightPin(m.sch.sel, pins[at])
 }
 
 // scrollTo brings the box at (x, y), w by h, to the middle of the window
@@ -280,12 +365,16 @@ func (m *Model) schKey(s string, n int) bool {
 		}
 		m.selectObject(((i+step)%len(d.Objects) + len(d.Objects)) % len(d.Objects))
 	case "enter":
-		m.openSelected()
+		if o := m.selectedObject(); o != nil && (o.Port != nil || m.sch.pin != 0) {
+			m.follow(m.sch.sel, m.sch.pin)
+		} else {
+			m.openSelected()
+		}
 	case "backspace", "u":
 		m.schematicUp()
 	case "esc":
 		m.msg = ""
-		m.sch.sel, m.sch.net = -1, -1
+		m.sch.sel, m.sch.pin, m.sch.net = -1, 0, -1
 		m.sch.hideMatches = true
 	case "n":
 		m.schRepeatSearch(m.searchDir, n)
@@ -293,17 +382,13 @@ func (m *Model) schKey(s string, n int) bool {
 		m.schRepeatSearch(-m.searchDir, n)
 	case "*", "#":
 		m.schSearchWord(map[string]int{"*": 1, "#": -1}[s])
-	case "[":
+	case "(", ")":
+		m.stepPin(map[string]int{"(": -1, ")": 1}[s])
+	case "[", "]":
 		if m.sch.net < 0 {
 			m.say("Click a wire or a pin to pick a net first", true)
 		} else {
-			m.jumpToDriver(m.sch.net)
-		}
-	case "]":
-		if m.sch.net < 0 {
-			m.say("Click a wire or a pin to pick a net first", true)
-		} else {
-			m.jumpToLoad(m.sch.net)
+			m.jumpToLoad(m.sch.net, map[string]int{"[": -1, "]": 1}[s])
 		}
 	case "q", " ", "space", "i", "J", "K", "g", "ctrl+w", "/", "?":
 		return false
@@ -329,11 +414,19 @@ func (m *Model) schMouse(msg tea.Msg) {
 		m.sch.drag = &schDrag{msg.X, msg.Y, m.sch.x, m.sch.y}
 		switch {
 		case i >= 0 && (d.Objects[i].Port != nil || d.At(x, y).Pin != 0):
-			m.sch.lastObj = -1
-			m.follow(i, d.At(x, y).Pin)
+			// A pin, or a port: one click highlights it, a second follows.
+			pin := d.At(x, y).Pin
+			now := time.Now()
+			if i == m.sch.lastObj && pin == m.sch.lastPin && now.Sub(m.sch.lastClick) < doubleClick {
+				m.sch.lastObj, m.sch.drag = -1, nil
+				m.follow(i, pin)
+				return
+			}
+			m.sch.lastClick, m.sch.lastObj, m.sch.lastPin = now, i, pin
+			m.highlightPin(i, pin)
 			return
 		case i < 0:
-			m.sch.sel = -1
+			m.sch.sel, m.sch.pin = -1, 0
 			if nets := d.NetsAt(x, y); len(nets) > 0 {
 				// A second click on a crossing picks the other net.
 				pick := nets[0]
@@ -348,8 +441,8 @@ func (m *Model) schMouse(msg tea.Msg) {
 		}
 		now := time.Now()
 		double := i >= 0 && i == m.sch.lastObj && now.Sub(m.sch.lastClick) < doubleClick
-		m.sch.lastClick, m.sch.lastObj = now, i
-		m.sch.sel = i
+		m.sch.lastClick, m.sch.lastObj, m.sch.lastPin = now, i, 0
+		m.sch.sel, m.sch.pin = i, 0
 		if double {
 			m.sch.lastObj = -1
 			m.sch.drag = nil
@@ -407,7 +500,8 @@ func (m *Model) schRow(i, w int) string {
 			g.R = r
 		}
 		selected := g.Obj > 0 && g.Obj-1 == m.sch.sel
-		lit := net > 0 && g.Class == schematic.Wire && (g.Net == net || g.Net2 == net)
+		lit := net > 0 && g.Class == schematic.Wire && (g.Net == net || g.Net2 == net) ||
+			selected && m.sch.pin != 0 && g.Pin == m.sch.pin
 		found := !selected && g.Obj > 0 && matched[g.Obj-1] && (g.Class == schematic.Name || g.Class == schematic.Label)
 		key := int(g.Class)
 		switch {
@@ -566,13 +660,19 @@ func (m *Model) schStatus() (left, right string) {
 }
 
 // schShown names what is selected, or with nothing selected the highlighted
-// net, for the status line, so it can be read without the info pane: an
-// instance with its module, a gate or constant by its symbol, a port or net
-// marked as one.
+// net, for the status line, so it can be read without the info pane: a
+// highlighted pin with its net, an instance with its module, a gate or
+// constant by its symbol, a port or net marked as one.
 func (m *Model) schShown() string {
 	d := m.drawing()
 	o := m.selectedObject()
 	switch {
+	case o != nil && o.Port == nil && m.sch.pin != 0:
+		p := cellPin(o.Cell, m.sch.pin)
+		if m.sch.net >= 0 && m.sch.net < len(d.Nets) {
+			return fmt.Sprintf("%s.%s (net %s)", o.Cell.Name, p.Name, d.Nets[m.sch.net].Name)
+		}
+		return o.Cell.Name + "." + p.Name
 	case o != nil && o.Port != nil:
 		return "port " + o.Port.Name
 	case o != nil && o.Cell.Kind == hier.CellInstance:
@@ -607,7 +707,7 @@ func (m *Model) follow(i, pin int) {
 		}
 	case pin < 0:
 		if ni := m.pinNet(o.Cell.Out[-pin-1]); ni >= 0 {
-			m.jumpToLoad(ni)
+			m.jumpToLoad(ni, 1)
 		}
 	}
 }
@@ -633,11 +733,16 @@ func (m *Model) jumpToDriver(ni int) {
 	}
 	e := n.Drivers[0]
 	m.selectObject(e.Obj)
+	m.sch.pin = endPin(e)
+	if d.Objects[e.Obj].Port != nil {
+		m.sch.pin = 0
+	}
 	m.say(fmt.Sprintf("%s is driven by %s", n.Name, m.endName(e)), false)
 }
 
-// jumpToLoad highlights net ni and selects its next load.
-func (m *Model) jumpToLoad(ni int) {
+// jumpToLoad highlights net ni and selects its next load (dir 1) or its
+// previous one (-1), wrapping round, with the pin the net meets.
+func (m *Model) jumpToLoad(ni, dir int) {
 	d := m.drawing()
 	n := d.Nets[ni]
 	if len(n.Loads) == 0 {
@@ -646,12 +751,21 @@ func (m *Model) jumpToLoad(ni int) {
 		return
 	}
 	next := 0
-	if m.sch.net == ni {
-		next = (m.sch.load + 1) % len(n.Loads)
+	switch {
+	case m.sch.net != ni || m.sch.load < 0:
+		if dir < 0 {
+			next = len(n.Loads) - 1
+		}
+	default:
+		next = (m.sch.load + dir + len(n.Loads)) % len(n.Loads)
 	}
 	m.sch.net, m.sch.load = ni, next
 	e := n.Loads[next]
 	m.selectObject(e.Obj)
+	m.sch.pin = endPin(e)
+	if d.Objects[e.Obj].Port != nil {
+		m.sch.pin = 0
+	}
 	m.say(fmt.Sprintf("%s goes to %s (%d of %d)", n.Name, m.endName(e), next+1, len(n.Loads)), false)
 }
 
@@ -703,7 +817,7 @@ func (m *Model) followDown(c *hier.Cell, pin int) {
 	}
 	if ni := d.NetNamed(p.Nets[0]); ni >= 0 {
 		if pin > 0 {
-			m.jumpToLoad(ni)
+			m.jumpToLoad(ni, 1)
 		} else {
 			m.jumpToDriver(ni)
 		}
@@ -734,7 +848,7 @@ func (m *Model) followPort(p *hier.SchPort) {
 			for _, cp := range c.Out {
 				if cp.Name == p.Name {
 					if ni := m.pinNet(cp); ni >= 0 {
-						m.jumpToLoad(ni)
+						m.jumpToLoad(ni, 1)
 					}
 					return
 				}
@@ -780,7 +894,7 @@ func (m *Model) followPort(p *hier.SchPort) {
 			switch {
 			case ni < 0:
 			case p.Dir == hier.Out:
-				m.jumpToLoad(ni)
+				m.jumpToLoad(ni, 1)
 			default:
 				m.jumpToDriver(ni)
 			}
