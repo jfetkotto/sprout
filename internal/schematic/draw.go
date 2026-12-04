@@ -189,6 +189,7 @@ func (e *chanEntry) rows() []int {
 func (l *layout) draw() *Drawing {
 	cv := l.route(true)
 	cv.inkWires()
+	labels := cv.labels(l.names)
 
 	// The objects, on top.
 	d := &Drawing{W: cv.w, H: cv.h, grid: cv.grid}
@@ -196,7 +197,54 @@ func (l *layout) draw() *Drawing {
 		n.draw(cv, n.x, n.y, obj+1)
 		markPins(cv, n)
 	})
+	for i := range d.Nets {
+		d.Nets[i].Labels = labels[i]
+	}
 	return d
+}
+
+// labels finds where each net's name fits along its wire: on each row it
+// runs along, the first stretch of " name " over plain wire (no other net
+// crossing, no branch or turn), with a cell of plain wire either side, so
+// it reads "─ name ─".
+func (c *canvas) labels(names []string) [][]Point {
+	cells := make([][]int, len(names))
+	for i, arms := range c.arms {
+		for id, a := range arms {
+			if a&(armL|armR) != 0 {
+				cells[id] = append(cells[id], i)
+			}
+		}
+	}
+	out := make([][]Point, len(names))
+	for id, cs := range cells {
+		slices.Sort(cs)
+		need := runes(names[id]) + 4 // " name " and the wire either side
+		for start := 0; start < len(cs); {
+			// A run: consecutive cells of one row.
+			end := start + 1
+			for end < len(cs) && cs[end] == cs[end-1]+1 && cs[end]/c.w == cs[start]/c.w {
+				end++
+			}
+			free := 0
+			for k := start + 1; k < end-1; k++ {
+				// Plain wire: this net alone, straight across, not where it
+				// branches or turns.
+				if arms := c.arms[cs[k]]; len(arms) == 1 && arms[id] == armL|armR {
+					free++
+				} else {
+					free = 0
+				}
+				if free == need {
+					first := cs[k-need+2]
+					out[id] = append(out[id], Point{first % c.w, first / c.w})
+					break
+				}
+			}
+			start = end
+		}
+	}
+	return out
 }
 
 // objects lists the ports and cells column by column, calling each with

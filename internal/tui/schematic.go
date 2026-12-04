@@ -41,6 +41,10 @@ type schState struct {
 	matchD      *schematic.Drawing
 	matchQ      string
 	hideMatches bool
+	// labels are netLabels', kept for the drawing and net they are of.
+	labels   map[int]rune
+	labelD   *schematic.Drawing
+	labelNet int
 	// drag is set while the drawing is held with the mouse to pan it.
 	drag *schDrag
 	// lastClick and lastObj spot a double click.
@@ -155,14 +159,61 @@ func (m *Model) selectObject(i int) {
 	}
 	m.sch.sel = i
 	o := d.Objects[i]
-	w, h := m.schView()
-	if o.X < m.sch.x || o.X+o.W > m.sch.x+w {
-		m.sch.x = o.X - max((w-o.W)/2, 0)
+	m.scrollTo(o.X, o.Y, o.W, o.H)
+}
+
+// scrollTo brings the box at (x, y), w by h, to the middle of the window
+// if it is not all in view.
+func (m *Model) scrollTo(x, y, w, h int) {
+	vw, vh := m.schView()
+	if x < m.sch.x || x+w > m.sch.x+vw {
+		m.sch.x = x - max((vw-w)/2, 0)
 	}
-	if o.Y < m.sch.y || o.Y+o.H > m.sch.y+h {
-		m.sch.y = o.Y - max((h-o.H)/2, 0)
+	if y < m.sch.y || y+h > m.sch.y+vh {
+		m.sch.y = y - max((vh-h)/2, 0)
 	}
 	m.panSchematic(0, 0)
+}
+
+// showNet highlights net k with nothing selected, and brings it into view:
+// where its name is written, or else what drives it.
+func (m *Model) showNet(k int) {
+	d := m.drawing()
+	m.sch.sel, m.sch.net, m.sch.load = -1, k, -1
+	n := d.Nets[k]
+	switch {
+	case len(n.Labels) > 0:
+		p := n.Labels[0]
+		m.scrollTo(p.X, p.Y, len([]rune(n.Name))+2, 1)
+	case len(n.Drivers) > 0:
+		o := d.Objects[n.Drivers[0].Obj]
+		m.scrollTo(o.X, o.Y, o.W, o.H)
+	case len(n.Loads) > 0:
+		o := d.Objects[n.Loads[0].Obj]
+		m.scrollTo(o.X, o.Y, o.W, o.H)
+	}
+}
+
+// netLabels is where the highlighted net's name is written over its wire,
+// by cell (y*W + x).
+func (m *Model) netLabels() map[int]rune {
+	d := m.drawing()
+	s := &m.sch
+	if s.net < 0 || d == nil || s.net >= len(d.Nets) {
+		return nil
+	}
+	if s.labelD == d && s.labelNet == s.net {
+		return s.labels
+	}
+	s.labelD, s.labelNet, s.labels = d, s.net, map[int]rune{}
+	n := d.Nets[s.net]
+	text := []rune(" " + n.Name + " ")
+	for _, p := range n.Labels {
+		for i, r := range text {
+			s.labels[p.Y*d.W+p.X+i] = r
+		}
+	}
+	return s.labels
 }
 
 // schView is the size of the drawing's window on screen.
@@ -344,6 +395,7 @@ func (m *Model) schRow(i, w int) string {
 		}
 	}
 	net := m.sch.net + 1
+	labels := m.netLabels()
 	var matched map[int]bool
 	if !m.sch.hideMatches {
 		m.schMatches()
@@ -351,6 +403,9 @@ func (m *Model) schRow(i, w int) string {
 	}
 	for x := m.sch.x; x < m.sch.x+w; x++ {
 		g := d.At(x, y)
+		if r, ok := labels[y*d.W+x]; ok {
+			g.R = r
+		}
 		selected := g.Obj > 0 && g.Obj-1 == m.sch.sel
 		lit := net > 0 && g.Class == schematic.Wire && (g.Net == net || g.Net2 == net)
 		found := !selected && g.Obj > 0 && matched[g.Obj-1] && (g.Class == schematic.Name || g.Class == schematic.Label)
@@ -866,9 +921,12 @@ func isWordStart(r rune) bool {
 	return r == '_' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'
 }
 
-// schMatches returns the objects of the drawing shown that the search query
-// matches, in drawing order: instances and blocks by name, module or path
-// (a query with a dot), and other objects by name.
+// schMatches returns what the search query matches in the drawing shown:
+// instances and blocks by name, module or path (a query with a dot), other
+// objects by name, then nets by name. An object is its index, and net k is
+// len(Objects)+k, so the matches are in drawing order, objects first.
+// Nets the gates of logic made up, whose names start with "·", are left
+// out.
 func (m *Model) schMatches() []int {
 	d := m.drawing()
 	s := &m.sch
@@ -898,7 +956,24 @@ func (m *Model) schMatches() []int {
 			s.matchSet[i] = true
 		}
 	}
+	for k, n := range d.Nets {
+		if !strings.HasPrefix(n.Name, "·") && match(n.Name) {
+			s.matches = append(s.matches, len(d.Objects)+k)
+		}
+	}
 	return s.matches
+}
+
+// schAt is where the search goes on from: the selected object, the
+// highlighted net, or -1, numbered as schMatches numbers them.
+func (m *Model) schAt() int {
+	switch {
+	case m.sch.sel >= 0:
+		return m.sch.sel
+	case m.sch.net >= 0:
+		return len(m.drawing().Objects) + m.sch.net
+	}
+	return -1
 }
 
 // schRepeatSearch selects the match n on in direction dir from the
@@ -914,7 +989,8 @@ func (m *Model) schRepeatSearch(dir, n int) {
 		m.say("Pattern not found in this schematic: "+m.query, true)
 		return
 	}
-	at, wrapped := m.sch.sel, false
+	d := m.drawing()
+	at, wrapped := m.schAt(), false
 	for range n {
 		var i int
 		if dir > 0 {
@@ -924,7 +1000,7 @@ func (m *Model) schRepeatSearch(dir, n int) {
 			}
 		} else {
 			if at < 0 {
-				at = len(m.drawing().Objects)
+				at = len(d.Objects) + len(d.Nets)
 			}
 			i = sort.SearchInts(ms, at) - 1
 			if i < 0 {
@@ -933,7 +1009,11 @@ func (m *Model) schRepeatSearch(dir, n int) {
 		}
 		at = ms[i]
 	}
-	m.selectObject(at)
+	if at < len(d.Objects) {
+		m.selectObject(at)
+	} else {
+		m.showNet(at - len(d.Objects))
+	}
 	k := sort.SearchInts(ms, at) + 1
 	prefix := map[bool]string{true: "/", false: "?"}[dir > 0]
 	switch {
@@ -947,15 +1027,16 @@ func (m *Model) schRepeatSearch(dir, n int) {
 }
 
 // schSearchWord is * and #: search for the module of the selected instance,
-// or the name of anything else.
+// the name of anything else, or with nothing selected, the highlighted net.
 func (m *Model) schSearchWord(dir int) {
 	o := m.selectedObject()
-	if o == nil {
-		m.say("Select something to search for first", true)
-		return
-	}
 	q := ""
 	switch {
+	case o == nil && m.sch.net >= 0:
+		q = m.drawing().Nets[m.sch.net].Name
+	case o == nil:
+		m.say("Select something to search for first", true)
+		return
 	case o.Port != nil:
 		q = o.Port.Name
 	case o.Cell.Kind == hier.CellInstance:

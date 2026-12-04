@@ -54,7 +54,15 @@ type Net struct {
 	// Drivers are where it comes from: an input port, or a cell's output.
 	// Loads are where it goes: a cell's input, or an output port.
 	Drivers, Loads []End
+	// Labels are where its name can be written along its wire in a text
+	// drawing, at most one to a horizontal run: the first cell of a space,
+	// the name and a space, over its wire and no other, with plain wire
+	// either side.
+	Labels []Point
 }
+
+// Point is a grid cell.
+type Point struct{ X, Y int }
 
 // End is one object a net joins: object Obj, through its pin Pin (an index
 // into the cell's In or Out, as Out says); a port's Pin is 0.
