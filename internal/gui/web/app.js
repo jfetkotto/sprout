@@ -706,6 +706,19 @@ function renderStatus() {
   right.replaceChildren(...parts, hint);
   // The hint gives way to the path or message on a narrow window.
   if (left.scrollWidth > left.clientWidth) hint.remove();
+  // In the schematic the end names what is selected, so the start of the
+  // path goes instead.
+  if (sch && !S.msg && left.scrollWidth > left.clientWidth) {
+    const full = left.textContent;
+    let lo = 1, hi = full.length; // characters to drop from the start
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      left.textContent = "…" + full.slice(mid);
+      if (left.scrollWidth > left.clientWidth) lo = mid + 1;
+      else hi = mid;
+    }
+    left.textContent = "…" + full.slice(lo);
+  }
 }
 
 function renderWindows() {

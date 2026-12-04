@@ -609,3 +609,33 @@ func TestNetLabels(t *testing.T) {
 		}
 	}
 }
+
+func TestSchematicStatusShown(t *testing.T) {
+	m := schModel(t, 200, 40)
+	d := m.drawing()
+	status := func() string { l, _ := m.schStatus(); return l }
+	if strings.Contains(status(), "›") {
+		t.Errorf("nothing selected: %q", status())
+	}
+	selectNamed(t, m, "u_buf")
+	if !strings.HasSuffix(status(), " › u_buf (sch_buf)") {
+		t.Errorf("instance: %q", status())
+	}
+	m.showNet(d.NetNamed("held"))
+	if !strings.HasSuffix(status(), " › net held") {
+		t.Errorf("net: %q", status())
+	}
+	keys(m, "/hit<enter>")
+	if !strings.HasSuffix(status(), " › port hit") {
+		t.Errorf("port: %q", status())
+	}
+	// Too narrow for it all: the start of the path goes, not the end.
+	selectNamed(t, m, "u_buf")
+	m.msg = ""
+	m.width = 30
+	lines := strings.Split(ansi.Strip(m.View().Content), "\n")
+	line := lines[len(lines)-2]
+	if !strings.Contains(line, "…") || !strings.Contains(line, "u_buf (sch_buf)") {
+		t.Errorf("narrow status %q", line)
+	}
+}

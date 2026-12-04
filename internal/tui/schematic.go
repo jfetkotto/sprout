@@ -555,11 +555,36 @@ func (m *Model) schStatus() (left, right string) {
 	if d == nil {
 		return left, ""
 	}
+	if what := m.schShown(); what != "" {
+		left += " › " + what
+	}
 	pos := "-"
 	if m.sch.sel >= 0 {
 		pos = fmt.Sprint(m.sch.sel + 1)
 	}
 	return left, fmt.Sprintf("%s/%d", pos, len(d.Objects))
+}
+
+// schShown names what is selected, or with nothing selected the highlighted
+// net, for the status line, so it can be read without the info pane: an
+// instance with its module, a gate or constant by its symbol, a port or net
+// marked as one.
+func (m *Model) schShown() string {
+	d := m.drawing()
+	o := m.selectedObject()
+	switch {
+	case o != nil && o.Port != nil:
+		return "port " + o.Port.Name
+	case o != nil && o.Cell.Kind == hier.CellInstance:
+		return fmt.Sprintf("%s (%s)", o.Cell.Name, o.Cell.Label)
+	case o != nil && (o.Cell.Kind == hier.CellGate || o.Cell.Kind == hier.CellConst):
+		return o.Cell.Label
+	case o != nil:
+		return o.Cell.Name
+	case m.sch.net >= 0 && m.sch.net < len(d.Nets):
+		return "net " + d.Nets[m.sch.net].Name
+	}
+	return ""
 }
 
 // follow follows the signal of a pin of object i (pin as Glyph.Pin counts
