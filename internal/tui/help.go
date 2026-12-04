@@ -61,8 +61,9 @@ var schematicHelp = []helpSection{
 	}},
 	{"Select", [][2]string{
 		{"tab shift-tab", "next, previous object"},
-		{"enter", "open an instance or block"},
+		{"enter", "open an instance, block or logic"},
 		{"backspace u", "up to the parent"},
+		{"[ ]", "net's driver, next load"},
 		{"esc", "clear the selection"},
 	}},
 	{"View", [][2]string{

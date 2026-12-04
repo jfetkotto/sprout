@@ -504,7 +504,7 @@ func portNode(p *hier.SchPort) *node {
 	case hier.Out:
 		n.kind = nodeOutPort
 		n.w = runes(p.Name) + 2
-		n.in = []pin{{nets: []string{p.Name}}}
+		n.in = []pin{{nets: []string{p.NetName()}}}
 		n.draw = func(c *canvas, x, y, obj int) {
 			c.text(x, y, "▸", Port, obj)
 			c.text(x+2, y, p.Name, Name, obj)
@@ -516,7 +516,7 @@ func portNode(p *hier.SchPort) *node {
 		if p.Dir == hier.InOut {
 			arrow = "◆"
 		}
-		n.out = []pin{{dx: n.w - 1, nets: []string{p.Name}}}
+		n.out = []pin{{dx: n.w - 1, nets: []string{p.NetName()}}}
 		n.draw = func(c *canvas, x, y, obj int) {
 			c.text(x, y, p.Name, Name, obj)
 			c.text(x+n.w-1, y, arrow, Port, obj)
@@ -531,8 +531,66 @@ func cellNode(cl *hier.Cell) *node {
 		return flopNode(cl)
 	case hier.CellLogic:
 		return cloudNode(cl)
+	case hier.CellGate:
+		return gateNode(cl)
+	case hier.CellConst:
+		return constNode(cl)
 	}
 	return boxNode(cl)
+}
+
+// gateNode draws an operator as a small box with rounded corners, its
+// symbol on top, its inputs on the left and its result on the right:
+//
+//	╭─ == ─╮
+//	┤      ├
+//	┤      │
+//	╰──────╯
+//
+// A multiplexer's inputs are named: S, its select, then the value for
+// each choice.
+func gateNode(cl *hier.Cell) *node {
+	li, lo := longest(cl.In), longest(cl.Out)
+	inner := max(runes(cl.Label)+4, li+lo+2, 4)
+	rows := max(len(cl.In), len(cl.Out), 1)
+	n := &node{cell: cl, w: inner + 2, h: rows + 2, in: netsOf(cl.In), out: netsOf(cl.Out)}
+	for i := range n.in {
+		n.in[i].dy = 1 + i
+	}
+	for i := range n.out {
+		n.out[i].dy, n.out[i].dx = 1+i, n.w-1
+	}
+	n.draw = func(c *canvas, x, y, obj int) {
+		w := n.w
+		c.text(x, y, "╭"+strings.Repeat("─", w-2)+"╮", Box, obj)
+		c.text(x+(w-runes(cl.Label))/2, y, cl.Label, Name, obj)
+		for r := range rows {
+			yy := y + 1 + r
+			c.text(x, yy, "│"+strings.Repeat(" ", w-2)+"│", Box, obj)
+			if r < len(cl.In) {
+				c.set(x, yy, '┤', Box, obj)
+				c.text(x+1, yy, cl.In[r].Name, PinName, obj)
+			}
+			if r < len(cl.Out) {
+				c.set(x+w-1, yy, '├', Box, obj)
+				c.text(x+w-1-runes(cl.Out[r].Name), yy, cl.Out[r].Name, PinName, obj)
+			}
+		}
+		c.text(x, y+n.h-1, "╰"+strings.Repeat("─", w-2)+"╯", Box, obj)
+	}
+	return n
+}
+
+// constNode draws a constant as its text, with the wire leaving its end.
+func constNode(cl *hier.Cell) *node {
+	n := &node{cell: cl, w: runes(cl.Label), h: 1, out: netsOf(cl.Out)}
+	for i := range n.out {
+		n.out[i].dx = n.w - 1
+	}
+	n.draw = func(c *canvas, x, y, obj int) {
+		c.text(x, y, cl.Label, Label, obj)
+	}
+	return n
 }
 
 // boxNode draws an instance or block as a rectangle with its name on the

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/jfetkotto/sprout/internal/config"
 	"github.com/jfetkotto/sprout/internal/design"
@@ -383,5 +384,59 @@ func TestFollowAcrossHierarchy(t *testing.T) {
 	clickPin(t, m, "clk", 0)
 	if !m.msgError || m.sch.node.Path != "sch_top" {
 		t.Errorf("top port: %q", m.msg)
+	}
+}
+
+func TestOpenCloud(t *testing.T) {
+	m := schModel(t, 200, 40)
+	selectNamed(t, m, "assign")
+	keys(m, "<enter>")
+	if m.sch.cloud == nil || m.sch.cloud.Name != "assign" {
+		t.Fatal("enter did not open the cloud")
+	}
+	d := m.drawing()
+	var gate bool
+	for _, o := range d.Objects {
+		if o.Cell != nil && o.Cell.Label == "==" {
+			gate = true
+		}
+	}
+	if !gate {
+		t.Error("no == gate")
+	}
+	view := m.View().Content
+	if !strings.Contains(view, "╭") || !strings.Contains(view, "› assign") {
+		t.Errorf("gate view:\n%s", view)
+	}
+	// The info pane shows the source, numbered.
+	info := ansi.Strip(strings.Join(m.infoLines(80), "\n"))
+	if !strings.Contains(info, "16 ") || !strings.Contains(info, "assign hit = (count == limit);") {
+		t.Errorf("info:\n%s", info)
+	}
+	// An output port follows back up, to hit's load in the node.
+	clickPin(t, m, "hit", 0)
+	if m.sch.cloud != nil || selectedName(m) != "port hit" {
+		t.Errorf("up from hit: cloud %v, on %q", m.sch.cloud, selectedName(m))
+	}
+	// Backspace leaves a cloud with it selected.
+	selectNamed(t, m, "assign")
+	keys(m, "<enter><backspace>")
+	if m.sch.cloud != nil || selectedName(m) != "assign" || m.sch.node.Path != "sch_top" {
+		t.Errorf("backspace: cloud %v, on %q in %s", m.sch.cloud, selectedName(m), m.sch.node.Path)
+	}
+}
+
+func TestOpenCloudSource(t *testing.T) {
+	m := schModel(t, 200, 40)
+	selectNamed(t, m, "next state")
+	keys(m, "<enter>")
+	info := ansi.Strip(strings.Join(m.infoLines(80), "\n"))
+	for _, want := range []string{"12 ", "always_ff", "14 ", "count + 1'b1"} {
+		if !strings.Contains(info, want) {
+			t.Errorf("info lacks %q:\n%s", want, info)
+		}
+	}
+	if strings.Contains(info, "held <= count") {
+		t.Errorf("info runs on past the block:\n%s", info)
 	}
 }

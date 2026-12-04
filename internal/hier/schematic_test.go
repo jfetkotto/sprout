@@ -107,3 +107,110 @@ func TestSchematicBlock(t *testing.T) {
 		t.Errorf("g[1] pins: in %+v, out %+v", g.In, g.Out)
 	}
 }
+
+func gateLabels(s *Schematic) []string {
+	var out []string
+	for _, c := range s.Cells {
+		out = append(out, c.Label)
+	}
+	return out
+}
+
+func TestLogic(t *testing.T) {
+	s := schTree(t).Roots[0].Schematic()
+
+	// assign hit = (count == limit): one comparator.
+	hit := cellNamed(s, CellLogic, "assign")
+	g := hit.Logic()
+	if !slices.Equal(gateLabels(g), []string{"=="}) {
+		t.Errorf("assign gates = %q", gateLabels(g))
+	}
+	var ports []string
+	for _, p := range g.Ports {
+		ports = append(ports, p.Name)
+	}
+	if !slices.Equal(ports, []string{"count", "limit", "hit"}) {
+		t.Errorf("assign ports = %q", ports)
+	}
+	if out := g.Ports[2]; out.NetName() != g.Cells[0].Out[0].Nets[0] {
+		t.Errorf("hit is wired to %q, not the comparator", out.NetName())
+	}
+	if from, to := hit.SourceLines(); from != 16 || to != 16 {
+		t.Errorf("assign source lines %d-%d", from, to)
+	}
+
+	// count's next state leaves out the reset branch: count + 1, chosen
+	// by en.
+	next := cellNamed(s, CellLogic, "next state")
+	labels := gateLabels(next.Logic())
+	slices.Sort(labels)
+	if !slices.Equal(labels, []string{"+", "1'b1", "mux"}) {
+		t.Errorf("next state gates = %q", labels)
+	}
+	if from, to := next.SourceLines(); from != 12 || to != 14 {
+		t.Errorf("next state source lines %d-%d", from, to)
+	}
+
+	// Only logic has gates.
+	if cellNamed(s, CellFlop, "count").Logic() != nil {
+		t.Error("a flop has gates")
+	}
+}
+
+func TestLogicShapes(t *testing.T) {
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{filepath.Join("testdata", "logic.sv")},
+		Tops:  []string{"logic_top"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := Build(res.Design).Roots[0].Schematic()
+	var clouds []*Cell
+	for _, c := range s.Cells {
+		if c.Kind == CellLogic {
+			clouds = append(clouds, c)
+		}
+	}
+	if len(clouds) != 3 {
+		t.Fatalf("%d clouds", len(clouds))
+	}
+
+	// The case is one multiplexer; a | b | 8'hff is one gate of three.
+	g := clouds[0].Logic()
+	var mux, or *Cell
+	for _, c := range g.Cells {
+		switch c.Label {
+		case "mux":
+			mux = c
+		case "|":
+			or = c
+		}
+	}
+	if mux == nil || len(mux.In) != 4 || mux.In[0].Name != "S" || mux.In[3].Name != "default" {
+		t.Errorf("case mux = %+v", mux)
+	}
+	if or == nil || len(or.In) != 3 {
+		t.Errorf("or = %+v", or)
+	}
+
+	// {c, s} = a + b splits the sum.
+	labels := gateLabels(clouds[1].Logic())
+	if !slices.Equal(labels, []string{"+", "split"}) {
+		t.Errorf("concat target gates = %q", labels)
+	}
+	var outs []string
+	for _, p := range clouds[1].Logic().Ports {
+		if p.Dir == Out {
+			outs = append(outs, p.Name)
+		}
+	}
+	if !slices.Equal(outs, []string{"c", "s"}) {
+		t.Errorf("concat outputs = %q", outs)
+	}
+
+	// The loop is one box from a (and n) to n.
+	if !slices.Contains(gateLabels(clouds[2].Logic()), "for") {
+		t.Errorf("loop gates = %q", gateLabels(clouds[2].Logic()))
+	}
+}

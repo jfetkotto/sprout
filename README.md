@@ -125,13 +125,27 @@ feedback through a register loops back along the bottom.
 | `0` `$` | left, right edge |
 | `gg` `G` | top, bottom |
 | `tab` `shift-tab` | select the next, previous object; the info pane describes it |
-| `enter` | open the selected instance or block: show its schematic and select it in the hierarchy |
-| `backspace`, `u` | back up to the parent |
-| `esc` | clear the selection |
+| `enter` | open the selected instance or block (show its schematic and select it in the hierarchy), or logic (show its gates) |
+| `backspace`, `u` | back up to the parent, or out of logic |
+| `[` `]` | go to the highlighted net's driver, or its next load |
+| `esc` | clear the selection and the highlighted net |
 
-With the mouse, click to select, double-click an instance to open it, drag to
-pan, and scroll with the wheel: up and down, or with shift (or a sideways
-wheel) left and right. `i`, `J` `K`, `ctrl-w` and `space` work as in the
+With the mouse, click to select, double-click an instance or logic to open
+it, drag to pan, and scroll with the wheel: up and down, or with shift (or a
+sideways wheel) left and right.
+
+Click a wire to highlight its net; the info pane lists what drives it and
+where it goes, and a second click on a crossing picks the other wire. Click a
+pin's name to follow its signal: an input goes to what drives it, an output
+to its loads, one after another on each click. Following crosses the
+hierarchy: an instance's pin goes down to the port inside, and a port goes up
+to the parent, on to the driver of an input or the loads of an output there.
+
+Opening logic shows its gates: operators as small rounded boxes, `if`, `?:`
+and `case` as multiplexers (`S` is the select), and anything harder, such as a
+loop, as one box. A clocked process's asynchronous reset is left out, as it
+goes to the flip-flops' `R`. The info pane shows the source, numbered and
+coloured. A port of the gates follows back out to the cloud's pin. `i`, `J` `K`, `ctrl-w` and `space` work as in the
 hierarchy.
 
 ### Mouse
