@@ -395,11 +395,11 @@ func TestFollowWithinDrawing(t *testing.T) {
 			t.Errorf("] to %s: not on it", e.Name())
 		}
 	}
-	want := []string{"sch_top: held", "sch_top: always_ff logic", "sch_top: assign", "sch_top.g[0].u: always_comb", "sch_top.g[1].u: always_comb"}
+	want := []string{"sch_top: held", "sch_top: always_ff logic", "sch_top: assign", "sch_top: g[0]", "sch_top: g[1]"}
 	if !slices.Equal(seen, want) {
 		t.Errorf("] went %v", seen)
 	}
-	if !strings.Contains(m.msg, "count goes to always_comb.a in sch_top.g[1].u (5 of 5)") {
+	if !strings.Contains(m.msg, "count goes to g[1].count (5 of 5)") {
 		t.Errorf("message %q", m.msg)
 	}
 	keys(m, "]")
@@ -407,8 +407,8 @@ func TestFollowWithinDrawing(t *testing.T) {
 		t.Errorf("] did not wrap: %s %q", m.sch.node.Path, selectedName(m))
 	}
 	keys(m, "[")
-	if m.sch.node.Path != "sch_top.g[1].u" {
-		t.Errorf("[ did not wrap back: %s", m.sch.node.Path)
+	if selectedName(m) != "g[1]" {
+		t.Errorf("[ did not wrap back: %q", selectedName(m))
 	}
 	// From a load's pin, ] goes on to the load after it.
 	m.showSchematic(m.tree.Roots[0])

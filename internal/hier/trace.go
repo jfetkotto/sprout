@@ -193,26 +193,17 @@ func pinNamed(ps []Pin, name string) *Pin {
 	return nil
 }
 
-// Loads are what net in n reaches, followed across the hierarchy: down
-// through an instance's input to the loads of its port inside, and up
-// through an output port to the loads of the instance's pin in the parent.
-// The ends are the registers, logic and other cells it reaches, and the
-// ports and pins where it goes no further (an input nothing inside reads,
-// an output of the top), depth first, in the order of each schematic. It
-// stops at limit ends; complete is false if there were more.
+// Loads are what net in n reads it, followed out of the node: up through
+// an output port to the loads of the instance's pin in the parent (or of a
+// generate block's signal there), as the net leaves n. It does not go down
+// into the instances and blocks it reaches: their pins are loads, which a
+// browser can open. The ends are in the order of each schematic, an output
+// port standing for itself where the parent reads nothing of it or n is
+// the top. It stops at limit ends; complete is false if there were more.
 func (n *Node) Loads(net string, limit int) (ends []End, complete bool) {
 	seen := map[nodeNet]bool{}
 	full := false
 	var walk func(n *Node, net string)
-	// through walks on from boundary end b into (m, mnet), keeping b as
-	// the end if the net goes nowhere there.
-	through := func(b End, m *Node, mnet string) {
-		before := len(ends)
-		walk(m, mnet)
-		if len(ends) == before && !full {
-			ends = append(ends, b)
-		}
-	}
 	walk = func(n *Node, net string) {
 		if seen[nodeNet{n, net}] {
 			return
@@ -241,15 +232,6 @@ func (n *Node) Loads(net string, limit int) (ends []End, complete bool) {
 				if len(ends) == before && !full {
 					ends = append(ends, e)
 				}
-			case e.Cell.Kind == CellInstance && e.Cell.Node != nil:
-				p := e.Cell.Node.port(e.Cell.In[e.Pin].Name)
-				if p == nil || p.Dir != In {
-					ends = append(ends, e)
-					continue
-				}
-				through(e, e.Cell.Node, p.NetName())
-			case e.Cell.Kind == CellBlock && e.Cell.Node != nil:
-				through(e, e.Cell.Node, net)
 			default:
 				ends = append(ends, e)
 			}
