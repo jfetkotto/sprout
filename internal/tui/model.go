@@ -60,6 +60,10 @@ type Model struct {
 
 	// win is the window on screen; see windows.
 	win windowID
+	// sch is the schematic window's state.
+	sch schState
+	// srcFiles caches source files read for the info pane, by path.
+	srcFiles map[string][]string
 
 	// infoW is the info pane's width as the user set it; 0 sizes it from
 	// the terminal. dragging is true while the divider is held with the mouse.
@@ -70,7 +74,7 @@ type Model struct {
 	// infoOffset scrolls the info pane; infoFor is the node it was scrolled
 	// on, so moving to another node starts that node's info at the top.
 	infoOffset int
-	infoFor    *hier.Node
+	infoFor    infoKey
 
 	// Key state: a count typed before a command ("5j"), and the first key
 	// of a two-key command ("g", "z") with the count that preceded it.
@@ -102,6 +106,7 @@ func New(opts design.Options, cfg config.Config) *Model {
 		st:        newStyles(cfg.Theme, cfg.Loading.Colours),
 		loading:   true,
 		searchDir: 1,
+		sch:       schState{sel: -1, lastObj: -1},
 		infoW:     cfg.Layout.InfoWidth,
 		whimsical: cfg.Loading.WhimsicalLoading,
 		hideInfo:  !cfg.Layout.ShowInfo,
