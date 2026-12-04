@@ -174,6 +174,45 @@ func TestSun(t *testing.T) {
 	}
 }
 
+func TestCloudDrifts(t *testing.T) {
+	for _, w := range []int{treeW, sceneMaxW} {
+		if count(pxCloud, 0, w) == 0 {
+			t.Errorf("width %d: no cloud in the first frame", w)
+		}
+	}
+	// It moves, slowly: one pixel takes several frames.
+	left := func(f int) int {
+		for x := range sceneMaxW {
+			for y := range treeH {
+				if cloudAt(x, y, f, sceneMaxW) {
+					return x
+				}
+			}
+		}
+		return -1
+	}
+	if left(0) == left(40) {
+		t.Error("the cloud does not move")
+	}
+	if left(0) != left(1) {
+		t.Error("the cloud should drift slower than a pixel a frame")
+	}
+	// Somewhere along its way it passes over the sun.
+	over := false
+	for f := range 600 {
+		for x := range sceneMaxW {
+			for y := range treeH {
+				if cloudAt(x, y, f, sceneMaxW) && sunAt(x, y, f, sceneMaxW) == pxSun {
+					over = over || sceneAt(x, y, f, sceneMaxW) == pxCloud
+				}
+			}
+		}
+	}
+	if !over {
+		t.Error("the cloud never passes in front of the sun")
+	}
+}
+
 func TestBirdsFly(t *testing.T) {
 	for _, w := range []int{treeW, sceneMaxW} {
 		// Somewhere in the first frames every bird is out in the open.
