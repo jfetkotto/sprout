@@ -28,8 +28,8 @@ prints the version.
 The design loads in the background (about a second for 16,000 files) while a
 tree grows from a seed on the loading screen: the trunk rises, branches spread
 and the canopy fills in, and if elaboration is still going once it is grown,
-its leaves rustle. Behind it the sun rises, its rays twinkling, and birds flap
-across the sky. On a narrower terminal the sun is left out, and one too small
+its leaves rustle. Behind it the sun rises, its rays twinkling, birds flap
+across the sky and a cloud drifts slowly by. On a narrower terminal the sun is left out, and one too small
 for the tree shows the progress text alone. `q`, `esc` or `ctrl-c` quits at
 any point.
 
@@ -133,6 +133,7 @@ theme:
   sky_sun: "#f9e2af"      # the sun on the loading screen
   sky_rays: "#fab387"
   sky_bird: "#9399b2"
+  sky_cloud: "#cdd6f4"
 
 loading:
   wait_for_key: true      # false opens the browser as soon as the design loads

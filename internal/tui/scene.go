@@ -7,14 +7,15 @@ import (
 )
 
 // The loading screen's scene: the growing tree, with a sun rising behind it
-// on the right and birds flapping across the sky. Like the tree it is pixel
-// art, two pixels to a terminal cell; the tree is in front, then the birds,
-// then the sun.
+// on the right, birds flapping across the sky and a cloud drifting by. Like
+// the tree it is pixel art, two pixels to a terminal cell; the tree is in
+// front, then the birds, then the cloud, which passes over the sun.
 
 const (
 	pxSun pixel = pxGround + 1 + iota
 	pxRay
 	pxBird
+	pxCloud
 )
 
 const (
@@ -41,6 +42,9 @@ func sceneAt(x, y, t, w int) pixel {
 	}
 	if birdAt(x, y, t, w) {
 		return pxBird
+	}
+	if cloudAt(x, y, t, w) {
+		return pxCloud
 	}
 	if w >= treeW+sunRoom {
 		return sunAt(x, y, t, w)
@@ -109,6 +113,29 @@ func birdAt(x, y, t, w int) bool {
 	return false
 }
 
+// cloud is the cloud's shape, a pixel to a character.
+var cloud = []string{
+	"   ####   ",
+	" ######## ",
+	"##########",
+}
+
+const (
+	cloudY     = 2    // its top row
+	cloudSpeed = 0.15 // pixels a frame: slower than any bird
+)
+
+// cloudAt reports whether the cloud covers (x, y) at frame t. It drifts left
+// to right, off one side and back on the other, starting near the left so
+// it is in view from the first frame.
+func cloudAt(x, y, t, w int) bool {
+	cw := len(cloud[0])
+	span := float64(w + cw)
+	cx := int(math.Mod(float64(w/5+cw)+float64(t)*cloudSpeed, span)) - cw
+	dx, dy := x-cx, y-cloudY
+	return dy >= 0 && dy < len(cloud) && dx >= 0 && dx < cw && cloud[dy][dx] == '#'
+}
+
 // renderScene draws frame t of the scene, w pixels (columns) wide.
 func (m *Model) renderScene(t, w int) string {
 	colours := map[pixel]color.Color{
@@ -119,6 +146,7 @@ func (m *Model) renderScene(t, w int) string {
 		pxSun:    m.st.skySun,
 		pxRay:    m.st.skyRays,
 		pxBird:   m.st.skyBird,
+		pxCloud:  m.st.skyCloud,
 	}
 	var b strings.Builder
 	for row := range treeRows {
