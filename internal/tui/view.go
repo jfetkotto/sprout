@@ -61,10 +61,10 @@ const (
 )
 
 // panes returns the widths of the tree and the detail pane; the divider
-// between them takes one more column. The detail pane is 0 wide on a narrow
-// terminal.
+// between them takes one more column. The detail pane is 0 wide when hidden
+// and on a narrow terminal.
 func (m *Model) panes() (treeW, detailW int) {
-	if m.width < detailMinWidth {
+	if m.hideDetail || m.width < detailMinWidth {
 		return m.width, 0
 	}
 	d := m.detailW
