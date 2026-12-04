@@ -91,6 +91,27 @@ func newHandler(opts Options, loopbackOnly bool) http.Handler {
 		}
 		writeJSON(w, r, node(t.All[i]))
 	})
+	schs := newSchematics()
+	mux.HandleFunc("GET /api/schematic/{index}", func(w http.ResponseWriter, r *http.Request) {
+		i, err := strconv.Atoi(r.PathValue("index"))
+		if err != nil || i < 0 || i >= len(t.All) {
+			http.Error(w, "no such node", http.StatusNotFound)
+			return
+		}
+		cloud := -1
+		if c := r.URL.Query().Get("cloud"); c != "" {
+			if cloud, err = strconv.Atoi(c); err != nil || cloud < 0 {
+				http.Error(w, "bad cloud", http.StatusBadRequest)
+				return
+			}
+		}
+		s := schs.get(t.All[i], cloud)
+		if s == nil {
+			http.Error(w, "no such logic", http.StatusNotFound)
+			return
+		}
+		writeJSON(w, r, s)
+	})
 	mux.HandleFunc("GET /api/search", func(w http.ResponseWriter, r *http.Request) {
 		found := t.Find(hier.NewMatcher(r.URL.Query().Get("q")))
 		if found == nil {
