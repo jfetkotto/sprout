@@ -348,6 +348,63 @@ func TestEscClearsHighlights(t *testing.T) {
 	}
 }
 
+func TestFullGrowWaitsForTree(t *testing.T) {
+	res, err := design.Load(context.Background(), design.Options{
+		Filelists: []string{filepath.Join("..", "design", "testdata", "lists", "top.f")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded := loadedMsg{res: res, tree: hier.Build(res.Design)}
+
+	// Without --grow the design shows as soon as it has loaded.
+	m := New(design.Options{}, config.Default())
+	m.Update(loaded)
+	if m.loading {
+		t.Fatal("design not shown at once without --grow")
+	}
+
+	m = New(design.Options{Tops: []string{"top"}}, config.Default())
+	m.fullGrow = true
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m.Update(tickMsg{})
+	m.Update(loaded)
+	if !m.loading {
+		t.Fatal("--grow: design shown before the tree grew")
+	}
+	if out := ansi.Strip(m.View().Content); !strings.Contains(out, "Elaborated top") {
+		t.Errorf("waiting view does not say the design is done:\n%s", out)
+	}
+	for m.loading {
+		if m.spin > m.growHold() {
+			t.Fatalf("still loading at frame %d", m.spin)
+		}
+		if m.spin < m.growHold()-growPause && tree.grown(m.spin) {
+			t.Fatalf("tree grown at frame %d, before the pause", m.spin)
+		}
+		m.Update(tickMsg{})
+	}
+	if m.spin != m.growHold() || len(m.rows) == 0 {
+		t.Errorf("shown at frame %d (want %d) with %d rows", m.spin, m.growHold(), len(m.rows))
+	}
+
+	// A design that loads after the tree has grown shows at once.
+	m = New(design.Options{}, config.Default())
+	m.fullGrow = true
+	m.spin = m.growHold() + 5
+	m.Update(loaded)
+	if m.loading {
+		t.Error("--grow: a late design should show at once")
+	}
+
+	// A load error is not held back.
+	m = New(design.Options{}, config.Default())
+	m.fullGrow = true
+	if _, cmd := m.Update(loadedMsg{err: errors.New("boom")}); !isQuit(cmd) {
+		t.Error("--grow held back a load error")
+	}
+}
+
 func TestLoadingViewCentred(t *testing.T) {
 	for _, c := range []struct {
 		w, h int
