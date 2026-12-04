@@ -37,6 +37,9 @@ type schState struct {
 	// jumped to (or whose pin is highlighted), so ] and [ go on from it.
 	net  int
 	load int
+	// trace is the walk ] and [ are taking along a net's loads across the
+	// hierarchy, kept while the selection stays on its ends.
+	trace *netTrace
 	// matches are the objects the search query matches in the drawing
 	// shown, found again when either changes; hideMatches is esc turning
 	// their highlight off.
@@ -58,6 +61,19 @@ type schState struct {
 }
 
 type schDrag struct{ x, y, fromX, fromY int }
+
+// netTrace is a net's loads across the hierarchy, and which of them ] and
+// [ last went to.
+type netTrace struct {
+	net      string // the net it started from, by its name there
+	ends     []hier.End
+	complete bool
+	at       int
+}
+
+// traceLimit is the most loads a trace lists, so a clock across a large
+// design does not visit every module before the first step.
+const traceLimit = 2000
 
 // doubleClick is the longest gap between the clicks of a double click.
 const doubleClick = 400 * time.Millisecond
@@ -103,7 +119,7 @@ func (m *Model) showSchematic(n *hier.Node) {
 
 // resetView shows a drawing from its top left with nothing selected.
 func (m *Model) resetView() {
-	m.sch.x, m.sch.y, m.sch.sel, m.sch.net = 0, 0, -1, -1
+	m.sch.x, m.sch.y, m.sch.sel, m.sch.net, m.sch.pin = 0, 0, -1, -1, 0
 }
 
 // openSelected opens the selected instance or block: its schematic is
@@ -388,7 +404,7 @@ func (m *Model) schKey(s string, n int) bool {
 		if m.sch.net < 0 {
 			m.say("Click a wire or a pin to pick a net first", true)
 		} else {
-			m.jumpToLoad(m.sch.net, map[string]int{"[": -1, "]": 1}[s])
+			m.stepLoad(map[string]int{"[": -1, "]": 1}[s])
 		}
 	case "q", " ", "space", "i", "J", "K", "g", "ctrl+w", "/", "?":
 		return false
@@ -670,9 +686,9 @@ func (m *Model) schShown() string {
 	case o != nil && o.Port == nil && m.sch.pin != 0:
 		p := cellPin(o.Cell, m.sch.pin)
 		if m.sch.net >= 0 && m.sch.net < len(d.Nets) {
-			return fmt.Sprintf("%s.%s (net %s)", o.Cell.Name, p.Name, d.Nets[m.sch.net].Name)
+			return fmt.Sprintf("%s (net %s)", hier.PinName(o.Cell, p), d.Nets[m.sch.net].Name)
 		}
-		return o.Cell.Name + "." + p.Name
+		return hier.PinName(o.Cell, p)
 	case o != nil && o.Port != nil:
 		return "port " + o.Port.Name
 	case o != nil && o.Cell.Kind == hier.CellInstance:
@@ -781,7 +797,7 @@ func (m *Model) endName(e schematic.End) string {
 		pins = o.Cell.Out
 	}
 	if e.Pin < len(pins) {
-		return o.Cell.Name + "." + pins[e.Pin].Name
+		return hier.PinName(o.Cell, pins[e.Pin])
 	}
 	return o.Cell.Name
 }
@@ -1186,4 +1202,122 @@ func (m *Model) schSearchWord(dir int) {
 	m.searchDir = dir
 	m.setQuery(q)
 	m.schRepeatSearch(dir, 1)
+}
+
+// Across the hierarchy.
+
+// traceDriver is gd: it goes to what drives the highlighted net, across
+// module edges where that is unambiguous (hier.Node.Driver). In a cloud's
+// gates, and where the net has no single driver, it stays in the drawing.
+func (m *Model) traceDriver() {
+	d := m.drawing()
+	if m.sch.cloud != nil {
+		m.jumpToDriver(m.sch.net)
+		return
+	}
+	from := m.sch.node
+	name := d.Nets[m.sch.net].Name
+	e, ok := from.Driver(name)
+	if !ok {
+		m.jumpToDriver(m.sch.net)
+		return
+	}
+	m.goToEnd(e)
+	m.say(fmt.Sprintf("%s is driven by %s", name, m.endWhere(e, from)), false)
+}
+
+// stepLoad is ] and [: it goes to the highlighted net's next (dir 1) or
+// previous load, across module edges (hier.Node.Loads), wrapping round.
+// Stepping on from an end of the walk keeps to it; otherwise it starts
+// again from the net highlighted, from the pin highlighted if that is one
+// of its loads. In a cloud's gates it stays in the drawing.
+func (m *Model) stepLoad(dir int) {
+	if m.sch.cloud != nil {
+		m.jumpToLoad(m.sch.net, dir)
+		return
+	}
+	t := m.sch.trace
+	if t == nil || t.at < 0 || t.at >= len(t.ends) || !m.atEnd(t.ends[t.at]) {
+		d := m.drawing()
+		name := d.Nets[m.sch.net].Name
+		ends, complete := m.sch.node.Loads(name, traceLimit)
+		t = &netTrace{net: name, ends: ends, complete: complete, at: -1}
+		for k, e := range ends {
+			if m.atEnd(e) {
+				t.at = k
+			}
+		}
+		m.sch.trace = t
+	}
+	if len(t.ends) == 0 {
+		m.say(t.net+" goes nowhere", true)
+		return
+	}
+	from := m.sch.node
+	switch {
+	case t.at < 0 && dir < 0:
+		t.at = len(t.ends) - 1
+	case t.at < 0:
+		t.at = 0
+	default:
+		t.at = (t.at + dir + len(t.ends)) % len(t.ends)
+	}
+	e := t.ends[t.at]
+	m.goToEnd(e)
+	m.sch.trace = t // goToEnd may have shown another node
+	total := fmt.Sprint(len(t.ends))
+	if !t.complete {
+		total += "+"
+	}
+	m.say(fmt.Sprintf("%s goes to %s (%d of %s)", t.net, m.endWhere(e, from), t.at+1, total), false)
+}
+
+// endWhere names end e for a message about a walk from node from: with
+// the node's path when it is elsewhere.
+func (m *Model) endWhere(e hier.End, from *hier.Node) string {
+	if e.Node == from {
+		return e.Name()
+	}
+	return e.Name() + " in " + e.Node.Path
+}
+
+// goToEnd shows e's node, selects its object with the pin highlighted, and
+// lights its net.
+func (m *Model) goToEnd(e hier.End) {
+	if e.Node != m.sch.node {
+		m.goTo(e.Node)
+		m.showSchematic(e.Node)
+	}
+	d := m.drawing()
+	for i, o := range d.Objects {
+		if e.Port != nil && o.Port == e.Port || e.Cell != nil && o.Cell == e.Cell {
+			m.selectObject(i)
+			break
+		}
+	}
+	m.sch.pin = 0
+	if e.Cell != nil {
+		m.sch.pin = e.Pin + 1
+		if e.Out {
+			m.sch.pin = -m.sch.pin
+		}
+	}
+	m.sch.net, m.sch.load = d.NetNamed(e.Net), -1
+}
+
+// atEnd reports whether the selection is on e: its object, with its pin
+// highlighted.
+func (m *Model) atEnd(e hier.End) bool {
+	o := m.selectedObject()
+	if o == nil || e.Node != m.sch.node || m.sch.cloud != nil {
+		return false
+	}
+	if e.Port != nil {
+		return o.Port == e.Port
+	}
+	pin := e.Pin + 1
+	if e.Out {
+		pin = -pin
+	}
+	return o.Cell == e.Cell && m.sch.pin == pin
 }

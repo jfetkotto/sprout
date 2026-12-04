@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -384,39 +385,37 @@ func TestFollowWithinDrawing(t *testing.T) {
 	if selectedName(m) != "count" || m.sch.pin != -1 {
 		t.Errorf("gd: on %q pin %d", selectedName(m), m.sch.pin)
 	}
-	// ] steps through the loads, each with its pin, and [ steps back.
-	n := d.Nets[m.sch.net]
-	if len(n.Loads) < 3 {
-		t.Fatalf("count has loads %v", n.Loads)
-	}
-	var seen []int
-	for range n.Loads {
+	// ] steps through the loads, each with its pin, across the hierarchy,
+	// and [ steps back.
+	var seen []string
+	for range 5 {
 		keys(m, "]")
-		seen = append(seen, m.sch.load)
-		if e := n.Loads[m.sch.load]; m.sch.sel != e.Obj {
-			t.Errorf("] load %d: on %q", m.sch.load, selectedName(m))
+		seen = append(seen, m.sch.node.Path+": "+selectedName(m))
+		if e := m.sch.trace.ends[m.sch.trace.at]; !m.atEnd(e) {
+			t.Errorf("] to %s: not on it", e.Name())
 		}
 	}
-	for i, k := range seen {
-		if k != i {
-			t.Errorf("] went %v", seen)
-			break
-		}
+	want := []string{"sch_top: held", "sch_top: always_ff logic", "sch_top: assign", "sch_top.g[0].u: always_comb", "sch_top.g[1].u: always_comb"}
+	if !slices.Equal(seen, want) {
+		t.Errorf("] went %v", seen)
+	}
+	if !strings.Contains(m.msg, "count goes to always_comb.a in sch_top.g[1].u (5 of 5)") {
+		t.Errorf("message %q", m.msg)
 	}
 	keys(m, "]")
-	if m.sch.load != 0 {
-		t.Errorf("] did not wrap: %d", m.sch.load)
+	if m.sch.node.Path != "sch_top" || selectedName(m) != "held" {
+		t.Errorf("] did not wrap: %s %q", m.sch.node.Path, selectedName(m))
 	}
 	keys(m, "[")
-	if m.sch.load != len(n.Loads)-1 {
-		t.Errorf("[ did not wrap back: %d", m.sch.load)
+	if m.sch.node.Path != "sch_top.g[1].u" {
+		t.Errorf("[ did not wrap back: %s", m.sch.node.Path)
 	}
 	// From a load's pin, ] goes on to the load after it.
+	m.showSchematic(m.tree.Roots[0])
 	clickPin(t, m, "held", 1)
-	k := m.sch.load
 	keys(m, "]")
-	if m.sch.load != (k+1)%len(n.Loads) {
-		t.Errorf("] from held.D: load %d after %d", m.sch.load, k)
+	if selectedName(m) != "always_ff logic" {
+		t.Errorf("] from held.D: on %q", selectedName(m))
 	}
 	// A double click follows: held's D to count's Q.
 	followPin(t, m, "held", 1)
@@ -719,5 +718,38 @@ func TestSchematicStatusShown(t *testing.T) {
 	line := lines[len(lines)-2]
 	if !strings.Contains(line, "…") || !strings.Contains(line, "u_buf (sch_buf)") {
 		t.Errorf("narrow status %q", line)
+	}
+}
+
+func TestTraceDriverAcrossHierarchy(t *testing.T) {
+	m := schModel(t, 200, 40)
+	// shown is driven from inside u_buf: gd goes down to its logic.
+	m.showNet(m.drawing().NetNamed("shown"))
+	keys(m, "gd")
+	if m.sch.node.Path != "sch_top.u_buf" || selectedName(m) != "always_comb" || m.sch.pin != -1 {
+		t.Fatalf("gd on shown: %s %q pin %d", m.sch.node.Path, selectedName(m), m.sch.pin)
+	}
+	if !strings.Contains(m.msg, "shown is driven by always_comb.y in sch_top.u_buf") {
+		t.Errorf("message %q", m.msg)
+	}
+	if m.current().Path != "sch_top.u_buf" {
+		t.Error("the hierarchy should follow")
+	}
+	// a in u_buf comes from held, up in the top.
+	m.showNet(m.drawing().NetNamed("a"))
+	keys(m, "gd")
+	if m.sch.node.Path != "sch_top" || selectedName(m) != "held" {
+		t.Errorf("gd on a: %s %q", m.sch.node.Path, selectedName(m))
+	}
+	// y in u_buf goes up and out to the top's port shown.
+	for _, n := range m.tree.All {
+		if n.Path == "sch_top.u_buf" {
+			m.showSchematic(n)
+		}
+	}
+	m.showNet(m.drawing().NetNamed("y"))
+	keys(m, "]")
+	if m.sch.node.Path != "sch_top" || selectedName(m) != "port shown" {
+		t.Errorf("] on y: %s %q", m.sch.node.Path, selectedName(m))
 	}
 }

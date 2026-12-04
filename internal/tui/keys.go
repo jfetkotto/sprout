@@ -144,7 +144,7 @@ func (m *Model) chord(c string, n int) {
 			if m.sch.net < 0 {
 				m.say("Click a wire or a pin to pick a net first", true)
 			} else {
-				m.jumpToDriver(m.sch.net)
+				m.traceDriver()
 			}
 			return
 		case c[0] == 'z':

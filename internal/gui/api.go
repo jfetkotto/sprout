@@ -112,6 +112,24 @@ func newHandler(opts Options, loopbackOnly bool) http.Handler {
 		}
 		writeJSON(w, r, s)
 	})
+	mux.HandleFunc("GET /api/trace/{index}", func(w http.ResponseWriter, r *http.Request) {
+		i, err := strconv.Atoi(r.PathValue("index"))
+		if err != nil || i < 0 || i >= len(t.All) {
+			http.Error(w, "no such node", http.StatusNotFound)
+			return
+		}
+		q := r.URL.Query()
+		var loads bool
+		switch q.Get("to") {
+		case "driver":
+		case "loads":
+			loads = true
+		default:
+			http.Error(w, "to must be driver or loads", http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, r, schs.trace(t.All[i], q.Get("net"), loads))
+	})
 	mux.HandleFunc("GET /api/search", func(w http.ResponseWriter, r *http.Request) {
 		found := t.Find(hier.NewMatcher(r.URL.Query().Get("q")))
 		if found == nil {
