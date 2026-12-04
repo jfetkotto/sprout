@@ -29,7 +29,11 @@ The design loads in the background (about a second for 16,000 files) while a
 tree grows from a seed on the loading screen: the trunk rises, branches spread
 and the canopy fills in, and if elaboration is still going once it is grown,
 its leaves rustle. A terminal too small for the tree shows the progress text
-alone. svparse is error-tolerant, so a design with errors still shows
+alone. `esc` (or `ctrl-c`) quits while it loads.
+
+The browser normally opens as soon as the design is ready, often before the
+tree has grown. Set `loading.full_grow: true` (below) to watch it grow every
+time; any key but `esc` then skips the wait. svparse is error-tolerant, so a design with errors still shows
 whatever elaborated; the status bar counts errors (`E`) and warnings (`W`).
 
 ## Keys
@@ -121,6 +125,9 @@ theme:
   tree_shade: "#5e9e63"   # leaves in shadow
   tree_ground: "#6c5b4b"
 
+loading:
+  full_grow: false        # true waits for the tree to finish growing
+
 layout:
   info_width: 0           # starting width of the info pane; 0 sizes it from the terminal
   show_info: true         # false starts with the info pane hidden (i shows it)
@@ -149,9 +156,10 @@ go run . -f ../minisoc/filelists/soc.f --top soc_top    # small hand-written SoC
 go run . -f ../demosoc/filelists/soc.f --top soc_top    # 69,000-instance stress test
 ```
 
-`--grow`, left out of `sprout -h`, keeps the loading screen up until its tree
-has finished growing (then a second more), however quickly the design loads:
-for watching or working on the animation with a small design such as minisoc.
+`--grow`, left out of `sprout -h`, does what `loading.full_grow: true` does for
+one run: the loading screen stays up until its tree has finished growing (then
+a second more), however quickly the design loads. It is handy for working on
+the animation with a small design such as minisoc.
 
 ## Licence
 

@@ -97,6 +97,16 @@ func TestShowInfo(t *testing.T) {
 	}
 }
 
+func TestLoading(t *testing.T) {
+	if Default().Loading.FullGrow {
+		t.Error("full_grow should be off by default")
+	}
+	cfg, err := Load(write(t, "loading:\n  full_grow: true\n"), true)
+	if err != nil || !cfg.Loading.FullGrow {
+		t.Errorf("loading.full_grow: %+v, %v", cfg.Loading, err)
+	}
+}
+
 func TestLayout(t *testing.T) {
 	cfg, err := Load(write(t, "layout:\n  info_width: 48\n"), true)
 	if err != nil || cfg.Layout.InfoWidth != 48 || cfg.Theme != Default().Theme {

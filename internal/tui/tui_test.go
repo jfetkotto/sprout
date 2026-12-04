@@ -312,11 +312,14 @@ func TestLoading(t *testing.T) {
 	if out := m.View().Content; !strings.Contains(out, "Elaborating soc_top") {
 		t.Errorf("loading view = %q", out)
 	}
-	if _, cmd := m.Update(press("j")); cmd != nil {
-		t.Error("keys other than q are ignored while loading")
+	if _, cmd := m.Update(press("q")); isQuit(cmd) || !m.loading {
+		t.Error("q should not quit while loading, nor end the loading")
 	}
-	if _, cmd := m.Update(press("q")); !isQuit(cmd) {
-		t.Error("q should quit while loading")
+	if _, cmd := m.Update(press("esc")); !isQuit(cmd) {
+		t.Error("esc should quit while loading")
+	}
+	if _, cmd := m.Update(press("ctrl+c")); !isQuit(cmd) {
+		t.Error("ctrl+c should quit while loading")
 	}
 	_, cmd := m.Update(loadedMsg{err: errors.New("boom")})
 	if !isQuit(cmd) || m.err == nil {
@@ -386,6 +389,35 @@ func TestFullGrowWaitsForTree(t *testing.T) {
 	}
 	if m.spin != m.growHold() || len(m.rows) == 0 {
 		t.Errorf("shown at frame %d (want %d) with %d rows", m.spin, m.growHold(), len(m.rows))
+	}
+
+	// Any key but esc skips the wait: at once when the design is ready.
+	m = New(design.Options{}, config.Default())
+	m.fullGrow = true
+	m.Update(loaded)
+	if !strings.Contains(ansi.Strip(m.View().Content), "any key to skip") {
+		t.Error("waiting view does not say a key skips")
+	}
+	if _, cmd := m.Update(press("x")); isQuit(cmd) || m.loading {
+		t.Error("a key should skip the wait and show the design")
+	}
+	// Before the design is ready, a key stops the wait for when it is.
+	m = New(design.Options{}, config.Default())
+	m.fullGrow = true
+	m.Update(press("q"))
+	if m.fullGrow || !m.loading {
+		t.Fatal("a key before loading should only stop the wait")
+	}
+	m.Update(loaded)
+	if m.loading {
+		t.Error("after a skip, the design should show as soon as it loads")
+	}
+	// esc quits while waiting.
+	m = New(design.Options{}, config.Default())
+	m.fullGrow = true
+	m.Update(loaded)
+	if _, cmd := m.Update(press("esc")); !isQuit(cmd) {
+		t.Error("esc should quit while waiting for the tree")
 	}
 
 	// A design that loads after the tree has grown shows at once.

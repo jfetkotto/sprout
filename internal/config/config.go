@@ -49,10 +49,19 @@ type Layout struct {
 	ShowInfo bool `yaml:"show_info"`
 }
 
+// Loading sets up the loading screen.
+type Loading struct {
+	// FullGrow keeps the loading screen up until its tree has finished
+	// growing, even when the design loads sooner, as the --grow flag does.
+	// Any key but esc skips the wait.
+	FullGrow bool `yaml:"full_grow"`
+}
+
 // Config is the whole configuration file.
 type Config struct {
-	Theme  Theme  `yaml:"theme"`
-	Layout Layout `yaml:"layout"`
+	Theme   Theme   `yaml:"theme"`
+	Layout  Layout  `yaml:"layout"`
+	Loading Loading `yaml:"loading"`
 }
 
 // Default returns the built-in settings, used for anything the file leaves

@@ -7,6 +7,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jfetkotto/sprout/internal/config"
+	"github.com/jfetkotto/sprout/internal/tui"
 )
 
 func TestParse(t *testing.T) {
@@ -32,6 +35,21 @@ func TestParseGrow(t *testing.T) {
 	}
 	if strings.Contains(usage, "grow") {
 		t.Error("--grow is hidden, but the usage mentions it")
+	}
+}
+
+func TestUIOptions(t *testing.T) {
+	cfg := config.Default()
+	for _, c := range []struct {
+		flag, setting, want bool
+	}{
+		{false, false, false}, {true, false, true}, {false, true, true}, {true, true, true},
+	} {
+		cfg.Loading.FullGrow = c.setting
+		s := &Settings{UI: tui.UI{FullGrow: c.flag}}
+		if got := uiOptions(s, cfg).FullGrow; got != c.want {
+			t.Errorf("--grow %v, full_grow %v: FullGrow %v", c.flag, c.setting, got)
+		}
 	}
 }
 
