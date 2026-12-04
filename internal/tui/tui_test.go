@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/jfetkotto/sprout/internal/config"
 	"github.com/jfetkotto/sprout/internal/design"
@@ -334,5 +335,29 @@ func TestEscClearsHighlights(t *testing.T) {
 	at(t, m, "top.g[1].u_leaf")
 	if len(m.matches) != 3 || !m.isMatch[m.current().Index] {
 		t.Errorf("n after esc: matches = %d", len(m.matches))
+	}
+}
+
+func TestLoadingViewCentred(t *testing.T) {
+	m := New(design.Options{Tops: []string{"soc_top"}}, config.Default())
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	lines := strings.Split(m.View().Content, "\n")
+	if len(lines) != 24 {
+		t.Fatalf("view has %d lines, want 24", len(lines))
+	}
+	row := -1
+	for i, l := range lines {
+		if strings.Contains(l, "Elaborating soc_top") {
+			row = i
+		}
+	}
+	if row < 10 || row > 13 {
+		t.Errorf("text on row %d of 24, want the middle", row)
+	}
+	text := ansi.Strip(lines[row])
+	left := len(text) - len(strings.TrimLeft(text, " "))
+	right := len(text) - len(strings.TrimRight(text, " "))
+	if left < 1 || left-right > 1 || right-left > 1 {
+		t.Errorf("text not centred: %d spaces left, %d right: %q", left, right, text)
 	}
 }
