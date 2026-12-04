@@ -638,3 +638,26 @@ func TestHelpHint(t *testing.T) {
 		t.Errorf("hint should go with the first key: %q", m.msg)
 	}
 }
+
+func TestRegistersInInfoPane(t *testing.T) {
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{filepath.Join("..", "hier", "testdata", "regs.sv")},
+		Tops:  []string{"regs_top"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New(design.Options{}, config.Default())
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	m.Update(loadedMsg{res: res, tree: hier.Build(res.Design)})
+	if all := strings.Join(screen(m), "\n"); strings.Contains(all, "registers") {
+		t.Errorf("regs_top has no registers, but the pane lists some:\n%s", all)
+	}
+	keys(m, "/u_wide<enter>")
+	all := strings.Join(screen(m), "\n")
+	for _, want := range []string{"registers  27 bits, clock clk", "q   logic [7:0] 8  port", "cnt logic [2:0] 3"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("pane lacks %q:\n%s", want, all)
+		}
+	}
+}
