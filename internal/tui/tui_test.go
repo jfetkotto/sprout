@@ -471,6 +471,32 @@ func TestMouseModeOnlyWhenLoaded(t *testing.T) {
 	}
 }
 
+func TestToggleInfoPane(t *testing.T) {
+	m := newModel(t)
+	keys(m, "<ctrl+w>>") // detail 39
+	keys(m, "i")
+	if tr, d := m.panes(); tr != 100 || d != 0 {
+		t.Fatalf("hidden: tree %d, detail %d", tr, d)
+	}
+	if out := m.View().Content; strings.Contains(out, "│ ") || strings.Contains(out, "children") {
+		t.Errorf("hidden pane still drawn:\n%s", out)
+	}
+	keys(m, "<ctrl+w><lt>") // nothing to resize
+	keys(m, "i")
+	if _, d := m.panes(); d != 39 {
+		t.Errorf("shown again: detail %d, want the width it had (39)", d)
+	}
+	if !strings.Contains(m.View().Content, "children") {
+		t.Error("shown pane not drawn")
+	}
+	// On a narrow terminal the pane cannot show; say so.
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 20})
+	keys(m, "ii")
+	if !m.msgError || !strings.Contains(m.msg, "80 columns") {
+		t.Errorf("msg = %q", m.msg)
+	}
+}
+
 func TestConfiguredDetailWidth(t *testing.T) {
 	cfg := config.Default()
 	cfg.Layout.DetailWidth = 30
