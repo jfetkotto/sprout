@@ -37,9 +37,10 @@ type Theme struct {
 	TreeShade  string `yaml:"tree_shade"`
 	TreeGround string `yaml:"tree_ground"`
 	// The sky around it.
-	SkySun  string `yaml:"sky_sun"`
-	SkyRays string `yaml:"sky_rays"`
-	SkyBird string `yaml:"sky_bird"`
+	SkySun   string `yaml:"sky_sun"`
+	SkyRays  string `yaml:"sky_rays"`
+	SkyBird  string `yaml:"sky_bird"`
+	SkyCloud string `yaml:"sky_cloud"`
 }
 
 // Layout sizes the panes.
@@ -93,6 +94,7 @@ func Default() Config {
 		SkySun:     "#f9e2af",
 		SkyRays:    "#fab387",
 		SkyBird:    "#9399b2",
+		SkyCloud:   "#cdd6f4",
 	}, Layout: Layout{ShowInfo: true}, Loading: Loading{WaitForKey: true}}
 }
 
@@ -159,6 +161,7 @@ func (t Theme) validate() error {
 		{"tree_trunk", t.TreeTrunk}, {"tree_leaf", t.TreeLeaf},
 		{"tree_shade", t.TreeShade}, {"tree_ground", t.TreeGround},
 		{"sky_sun", t.SkySun}, {"sky_rays", t.SkyRays}, {"sky_bird", t.SkyBird},
+		{"sky_cloud", t.SkyCloud},
 	} {
 		if !ValidColour(f.val) {
 			return fmt.Errorf("theme.%s: %q is not a colour (want #rrggbb, #rgb or 0-255)", f.key, f.val)

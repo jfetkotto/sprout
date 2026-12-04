@@ -16,7 +16,7 @@ type styles struct {
 	errText                        lipgloss.Style
 
 	treeTrunk, treeLeaf, treeShade, treeGround color.Color
-	skySun, skyRays, skyBird                   color.Color
+	skySun, skyRays, skyBird, skyCloud         color.Color
 }
 
 func newStyles(t config.Theme) styles {
@@ -45,5 +45,6 @@ func newStyles(t config.Theme) styles {
 		skySun:     c(t.SkySun),
 		skyRays:    c(t.SkyRays),
 		skyBird:    c(t.SkyBird),
+		skyCloud:   c(t.SkyCloud),
 	}
 }
