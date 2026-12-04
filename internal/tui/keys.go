@@ -158,7 +158,7 @@ func (m *Model) chord(c string, n int) {
 }
 
 // mouse handles the mouse: drag the divider to resize the panes, click a
-// row to select it, and scroll with the wheel.
+// row to select it and open or close it, and scroll with the wheel.
 func (m *Model) mouse(msg tea.Msg) {
 	treeW, detailW := m.panes()
 	h := m.treeHeight()
@@ -174,7 +174,9 @@ func (m *Model) mouse(msg tea.Msg) {
 			return
 		}
 		if row := m.offset + msg.Y; msg.X < treeW && row < len(m.rows) {
+			n := m.rows[row]
 			m.moveTo(row)
+			m.setExpanded(n, !m.expanded[n.Index]) // a leaf: no-op
 		}
 	case tea.MouseMotionMsg:
 		if m.dragging {
