@@ -56,6 +56,8 @@ type Model struct {
 	// the terminal. dragging is true while the divider is held with the mouse.
 	detailW  int
 	dragging bool
+	// hideDetail is set when the user has hidden the detail pane with i.
+	hideDetail bool
 
 	// Key state: a count typed before a command ("5j"), and the first key
 	// of a two-key command ("g", "z") with the count that preceded it.

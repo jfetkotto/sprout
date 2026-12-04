@@ -48,6 +48,7 @@ whatever elaborated; the status bar counts errors (`E`) and warnings (`W`).
 | `/` `?` | search forward, backward |
 | `n` `N` | next, previous match (wraps at either end) |
 | `*` `#` | search for the module under the cursor: its other instances |
+| `i` | show or hide the info pane on the right |
 | `ctrl-w >` `ctrl-w <` | widen, narrow the tree pane (`10 ctrl-w >` moves the divider ten columns) |
 | `ctrl-w =` | put the divider back where it started |
 | `esc` | clear search highlights and the message; in the prompt, cancel it. `n` and `N` still repeat the last search |
@@ -62,7 +63,8 @@ A bare `/` then `enter` repeats the last search.
 
 The right-hand pane, on terminals at least 80 columns wide, shows the node's
 path, module, where it is instantiated and defined, and its parameters.
-Parameters set by the instantiation are marked `*`.
+Parameters set by the instantiation are marked `*`. Press `i` to hide it and
+give the tree the full width, and `i` again to bring it back.
 
 ### Mouse
 
