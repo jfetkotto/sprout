@@ -41,7 +41,11 @@ func (m *Model) loadingView() string {
 		from = " from " + strings.Join(m.opts.Filelists, ", ")
 	}
 	line := m.st.title.Render(spinner[m.spin%len(spinner)]) + " Elaborating " + what + from + m.st.label.Render("  (q to quit)")
-	return "\n  " + line + "\n"
+	if m.width == 0 || m.height == 0 {
+		// No window size yet: there is nothing to centre in.
+		return "\n  " + line + "\n"
+	}
+	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, ansi.Truncate(line, m.width, "…"))
 }
 
 // detailMinWidth is the narrowest terminal that gets a detail pane.
