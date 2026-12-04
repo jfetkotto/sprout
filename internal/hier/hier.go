@@ -193,19 +193,28 @@ func NewMatcher(query string) Matcher {
 	if query == "" {
 		return func(*Node) bool { return false }
 	}
-	fold := strings.ToLower(query) == query
 	byPath := strings.Contains(query, ".")
-	contains := func(s string) bool {
-		if fold {
-			s = strings.ToLower(s)
-		}
-		return strings.Contains(s, query)
-	}
+	contains := TextMatcher(query)
 	return func(n *Node) bool {
 		if byPath {
 			return contains(n.Path)
 		}
 		return contains(n.Name) || (n.Module != "" && contains(n.Module))
+	}
+}
+
+// TextMatcher matches text with a query as NewMatcher does: smartcase, by
+// substring. The schematic's search uses it on the names it draws.
+func TextMatcher(query string) func(string) bool {
+	fold := strings.ToLower(query) == query
+	return func(s string) bool {
+		if query == "" {
+			return false
+		}
+		if fold {
+			s = strings.ToLower(s)
+		}
+		return strings.Contains(s, query)
 	}
 }
 

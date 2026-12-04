@@ -66,6 +66,11 @@ var schematicHelp = []helpSection{
 		{"[ ]", "net's driver, next load"},
 		{"esc", "clear the selection"},
 	}},
+	{"Search", [][2]string{
+		{"/ ?", "search forward, backward"},
+		{"n N", "next, previous match"},
+		{"* #", "search for the selected module"},
+	}},
 	{"View", [][2]string{
 		{"i", "show or hide the info pane"},
 		{"J K", "scroll the info pane"},

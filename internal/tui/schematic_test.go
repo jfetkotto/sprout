@@ -460,3 +460,73 @@ func TestRightClickUp(t *testing.T) {
 		t.Errorf("right click in logic: cloud %v, on %q", m.sch.cloud, selectedName(m))
 	}
 }
+
+func TestSchematicSearch(t *testing.T) {
+	m := schModel(t, 200, 40)
+	// By module name: only u_buf is a sch_buf here.
+	keys(m, "/sch_buf<enter>")
+	if m.searching || selectedName(m) != "u_buf" {
+		t.Fatalf("/sch_buf selected %q", selectedName(m))
+	}
+	if !strings.Contains(m.msg, "1 of 1") {
+		t.Errorf("message %q", m.msg)
+	}
+	// The match is highlighted, with the query kept in the hierarchy.
+	if len(m.schMatches()) != 1 || m.query != "sch_buf" {
+		t.Errorf("matches %v, query %q", m.schMatches(), m.query)
+	}
+	// n wraps round a single match.
+	keys(m, "n")
+	if selectedName(m) != "u_buf" || !strings.Contains(m.msg, "BOTTOM") {
+		t.Errorf("n: on %q, %q", selectedName(m), m.msg)
+	}
+
+	// By name: count matches the flop; then held is not a match.
+	keys(m, "/count<enter>")
+	if selectedName(m) != "count" {
+		t.Errorf("/count selected %q", selectedName(m))
+	}
+
+	// Several matches: n and N move between them in drawing order.
+	keys(m, "/l<enter>")
+	ms := m.schMatches()
+	if len(ms) < 3 {
+		t.Fatalf("/l matched %v", ms)
+	}
+	first := m.sch.sel
+	keys(m, "n")
+	second := m.sch.sel
+	keys(m, "N")
+	if first == second || m.sch.sel != first {
+		t.Errorf("n N: %d %d %d", first, second, m.sch.sel)
+	}
+
+	// esc turns the highlight off; n brings it back.
+	keys(m, "<esc>")
+	if !m.sch.hideMatches {
+		t.Error("esc kept the highlight")
+	}
+	keys(m, "n")
+	if m.sch.hideMatches {
+		t.Error("n left the highlight off")
+	}
+
+	// Nothing found.
+	keys(m, "/nothing_here<enter>")
+	if !m.msgError || !strings.Contains(m.msg, "not found") {
+		t.Errorf("message %q", m.msg)
+	}
+
+	// * searches for the selected instance's module.
+	selectNamed(t, m, "u_buf")
+	keys(m, "*")
+	if m.query != "sch_buf" {
+		t.Errorf("* searched for %q", m.query)
+	}
+
+	// The matches follow the drawing: inside u_buf, nothing is a sch_buf.
+	keys(m, "<enter>")
+	if len(m.schMatches()) != 0 {
+		t.Errorf("matches inside u_buf: %v", m.schMatches())
+	}
+}
