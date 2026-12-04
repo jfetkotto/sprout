@@ -63,9 +63,9 @@ func (m *Model) loadingView() string {
 		return "\n  " + line + "\n"
 	}
 	content := ansi.Truncate(line, m.width, "…")
-	// The growing tree goes above the text when there is room for both.
+	// The scene goes above the text when there is room for both.
 	if m.height >= treeRows+3 && m.width >= treeW+2 {
-		content = m.renderTree(m.spin) + "\n\n" + content
+		content = m.renderScene(m.spin, sceneWidth(m.width)) + "\n\n" + content
 	}
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, content)
 }
