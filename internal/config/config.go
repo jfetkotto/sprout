@@ -56,10 +56,12 @@ type Layout struct {
 
 // Loading sets up the loading screen.
 type Loading struct {
-	// WaitForKey keeps the loading screen up once the design has loaded,
-	// until a key is pressed (q and esc quit instead). Off, the browser
-	// opens as soon as the design is ready.
-	WaitForKey bool `yaml:"wait_for_key"`
+	// WhimsicalLoading shows a scene while the design loads, a tree growing
+	// with the sun, birds and clouds behind it, and keeps it up once the
+	// design has loaded until a key is pressed (q and esc quit instead).
+	// Off, the default, the loading screen is the progress text alone and
+	// the browser opens as soon as the design is ready.
+	WhimsicalLoading bool `yaml:"whimsical_loading"`
 }
 
 // Config is the whole configuration file.
@@ -95,7 +97,7 @@ func Default() Config {
 		SkyRays:    "#fab387",
 		SkyBird:    "#9399b2",
 		SkyCloud:   "#cdd6f4",
-	}, Layout: Layout{ShowInfo: true}, Loading: Loading{WaitForKey: true}}
+	}, Layout: Layout{ShowInfo: true}}
 }
 
 // DefaultPath is $XDG_CONFIG_HOME/sprout/config.yaml, or
