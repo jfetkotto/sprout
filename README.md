@@ -132,7 +132,7 @@ feedback through a register loops back along the bottom.
 | `backspace`, `u` | back up to the parent, or out of logic |
 | `(` `)` | highlight the selection's previous, next pin, with its net |
 | `gd` | go to what drives the highlighted net, across module edges |
-| `[` `]` | go to the highlighted net's previous, next load, across module edges, wrapping round |
+| `[` `]` | go to the highlighted net's previous, next load, wrapping round, including those in the parent where it leaves through an output port |
 | `esc` | clear the selection, the highlighted net and the search highlight |
 | `/` `?` | search the drawing forward, backward |
 | `n` `N` | next, previous match |
@@ -155,12 +155,13 @@ the pin the net arrives at highlighted, so you can walk a net from end to
 end. Neither stops at a module's edge where the way on is clear: `gd` goes
 up through an input port to what drives the instance's pin in the parent,
 and down through an instance's output to what drives it inside, until it
-reaches a register, logic or a port of the top; `]` goes down through an
-instance's input to what reads it inside, and up through an output port to
-what reads it in the parent, visiting every register and piece of logic
-the net reaches (the first 2,000 of them, for a clock). They stop at an edge
-where the net has no single driver, or a pin is wired to an expression of
-several signals, and inside a logic cloud's gates they stay in the cloud. Double-click a pin (or press `enter` on it) to follow its signal: an
+reaches a register, logic or a port of the top. It stops at an edge where
+the net has no single driver, or a pin is wired to an expression of several
+signals. `]` and `[` only step through loads: an instance's or a generate
+block's pin is a load, which `enter` goes into, but where the net leaves
+through an output port they go on to what reads it in the parent (up to
+2,000 loads, for a clock). Inside a logic cloud's gates both stay in the
+cloud. Double-click a pin (or press `enter` on it) to follow its signal: an
 input goes to what drives it, an output to its first load. Following crosses
 the hierarchy: an instance's pin goes down to the port inside, and a port goes up
 to the parent, on to the driver of an input or the loads of an output there.

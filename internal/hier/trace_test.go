@@ -58,22 +58,17 @@ func TestLoads(t *testing.T) {
 	if !complete {
 		t.Error("incomplete")
 	}
-	// It reaches the logic inside both copies of sch_buf in the generate
-	// loop, not the blocks or the instances' pins.
-	inside := 0
-	for _, e := range ends {
-		if e.Node.Path != "sch_top" && e.Cell != nil && e.Cell.Kind == CellLogic {
-			inside++
-		}
-		if e.Cell != nil && (e.Cell.Kind == CellBlock || e.Cell.Kind == CellInstance) {
-			t.Errorf("stopped at %s", e.Name())
-		}
-	}
-	if inside != 2 {
+	// It stops at the generate blocks' pins rather than going in.
+	want := []string{"sch_top: held.D", "sch_top: always_ff logic.count", "sch_top: assign.count", "sch_top: g[0].count", "sch_top: g[1].count"}
+	if !slices.Equal(names, want) {
 		t.Errorf("count reaches %v", names)
 	}
-	if !slices.Contains(names, "sch_top: held.D") {
-		t.Errorf("count misses held: %v", names)
+	// From inside a block, the signal of the parent's it reads goes on
+	// to the parent's loads.
+	g0 := nodeAt(t, tr, "sch_top.g[0]")
+	ends, _ = g0.Loads("count", 100)
+	if got := endNames(ends); !slices.Contains(got, "sch_top.g[0]: u.a") || !slices.Contains(got, "sch_top: held.D") {
+		t.Errorf("count in g[0]: %v", got)
 	}
 	// Up: y in u_buf goes out to shown, an output of the top.
 	buf := nodeAt(t, tr, "sch_top.u_buf")

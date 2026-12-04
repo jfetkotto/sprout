@@ -65,7 +65,7 @@ var schematicHelp = []helpSection{
 		{"backspace u", "up to the parent"},
 		{"( )", "previous, next pin of the selection"},
 		{"gd", "the net's driver, across modules"},
-		{"[ ]", "its previous, next load, across modules"},
+		{"[ ]", "its previous, next load"},
 		{"esc", "clear the selection"},
 	}},
 	{"Search", [][2]string{
