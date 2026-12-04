@@ -55,7 +55,7 @@ func TestSchematicWindow(t *testing.T) {
 		t.Errorf("shows %s, selected %d", m.sch.node.Path, m.sch.sel)
 	}
 	all := strings.Join(screen(m), "\n")
-	for _, want := range []string{"clk ▸", "┤D   Q├", "next state", "┌─ u_buf", "▸ hit", "sch_top", "-/"} {
+	for _, want := range []string{"clk ▸", "┤D   Q├", "always_ff logic", "┌─ u_buf", "▸ hit", "sch_top", "-/"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("screen lacks %q:\n%s", want, all)
 		}
@@ -107,7 +107,7 @@ func TestSchematicSelect(t *testing.T) {
 	if m.sch.node.Path != "sch_top" || !m.msgError {
 		t.Errorf("enter on a flop: shows %s, message %q", m.sch.node.Path, m.msg)
 	}
-	selectNamed(t, m, "next state")
+	selectNamed(t, m, "always_ff logic")
 	if info := strings.Join(m.infoLines(40), "\n"); !strings.Contains(info, "reads") || !strings.Contains(info, "en") {
 		t.Errorf("logic info:\n%s", info)
 	}
@@ -439,7 +439,7 @@ func TestSelectCloudSource(t *testing.T) {
 
 func TestOpenCloudSource(t *testing.T) {
 	m := schModel(t, 200, 40)
-	selectNamed(t, m, "next state")
+	selectNamed(t, m, "always_ff logic")
 	keys(m, "<enter>")
 	info := ansi.Strip(strings.Join(m.infoLines(80), "\n"))
 	for _, want := range []string{"Source  lines 12-14", "12 ", "always_ff", "14 ", "count + 1'b1"} {

@@ -114,8 +114,8 @@ the sides, inputs on the left and outputs on the right. Inside, instances and
 generate blocks are rectangles with their ports along their edges, registers
 are flip-flops (`D`, `Q`, the clock's `>` and an asynchronous reset `R`), and
 combinational logic is a cloud: one per `assign` and `always_comb`, and one
-for the next-state logic of each clocked process that does more than copy a
-signal. Signals flow from left to right, and wires run between the columns;
+per clocked process that does more than copy a signal, named `always_ff
+logic`, for the logic inside it that computes its flip-flops' `D` inputs. Signals flow from left to right, and wires run between the columns;
 feedback through a register loops back along the bottom.
 
 | Key | Action |

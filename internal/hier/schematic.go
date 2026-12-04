@@ -52,8 +52,8 @@ const (
 	// CellFlop is a register: a flip-flop.
 	CellFlop
 	// CellLogic is combinational logic: a continuous assignment, an
-	// always_comb (or always @*) block, or the next-state logic of a
-	// clocked process. It is drawn as a cloud.
+	// always_comb (or always @*) block, or the logic inside a clocked
+	// process that computes its flops' D inputs. It is drawn as a cloud.
 	CellLogic
 	// CellGate is an operator inside logic: Label is its symbol ("&",
 	// "==", "mux"), its inputs are its operands, and a mux's first input is
@@ -67,7 +67,7 @@ const (
 type Cell struct {
 	Kind CellKind
 	// Name is the instance or block name, the register name, or for logic
-	// what it is ("assign", "always_comb", "next state").
+	// what it is ("assign", "always_comb", "always_ff logic").
 	Name string
 	// Label is the module name of an instance and the type of a register.
 	Label string
@@ -271,8 +271,11 @@ func (b *schBuilder) addLogic(c *Cell, ins, outs []string) {
 	b.cells = append(b.cells, c)
 }
 
-// clocked adds the flops of a clocked process, and a cloud for its
-// next-state logic unless every register simply copies one signal.
+// clocked adds the flops of a clocked process, and a cloud for the logic
+// that computes their D inputs unless every register simply copies one
+// signal. The cloud is named after the process ("always_ff logic"), as the
+// other clouds are after their source, so that in a state machine it is not
+// mistaken for the next-state logic, which is often an always_comb.
 func (b *schBuilder) clocked(a *ast.Always, ck clock) {
 	local := localNames(a.Body)
 	reset := asyncReset(a)
@@ -324,7 +327,7 @@ func (b *schBuilder) clocked(a *ast.Always, ck clock) {
 
 	var next *Cell
 	if !simple {
-		next = &Cell{Kind: CellLogic, Name: "next state", Line: line(a), src: a, scope: b.scope, reset: reset}
+		next = &Cell{Kind: CellLogic, Name: a.Kind + " logic", Line: line(a), src: a, scope: b.scope, reset: reset}
 		for _, s := range ins {
 			next.In = append(next.In, Pin{Name: s, Nets: []string{s}})
 		}
@@ -342,7 +345,7 @@ func (b *schBuilder) clocked(a *ast.Always, ck clock) {
 		}
 		d := Pin{Name: "D"}
 		if next != nil {
-			net := r + " next" // a space: it cannot clash with a signal
+			net := r + " D" // a space: it cannot clash with a signal
 			next.Out = append(next.Out, Pin{Name: r, Nets: []string{net}})
 			d.Nets = []string{net}
 		} else {

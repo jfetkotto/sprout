@@ -72,7 +72,7 @@ func TestLayoutFlowsLeftToRight(t *testing.T) {
 	// Inputs, then the count logic, the count flop, held, the buffer, and
 	// the outputs last.
 	for _, c := range [][2]string{
-		{"port clk", "next state"}, {"next state", "count"}, {"count", "held"},
+		{"port clk", "always_ff logic"}, {"always_ff logic", "count"}, {"count", "held"},
 		{"held", "u_buf"}, {"u_buf", "port shown"}, {"count", "assign"},
 	} {
 		if x[c[0]] >= x[c[1]] {
@@ -111,7 +111,7 @@ func TestShapes(t *testing.T) {
 	out := text(d)
 	for _, want := range []string{
 		"count[7:0]", "┤D   Q├", "┤>    │", "┤R    │", // a flop with a reset
-		"next state", ".-~~-", "'-..-", // a cloud
+		"always_ff logic", ".-~~-", "'-..-", // a cloud
 		"┌─ u_buf ", "│ sch_buf", "┤a", "y├", // an instance
 		"clk ▸", "▸ hit", // ports
 		"generate block",
