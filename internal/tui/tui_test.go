@@ -312,3 +312,27 @@ func TestLoading(t *testing.T) {
 		t.Error("a load error should be kept and quit")
 	}
 }
+
+func TestEscClearsHighlights(t *testing.T) {
+	m := newModel(t)
+	keys(m, "/u_leaf<enter>")
+	if len(m.matches) != 3 {
+		t.Fatalf("matches = %d, want 3", len(m.matches))
+	}
+	keys(m, "<esc>")
+	for i, hit := range m.isMatch {
+		if hit {
+			t.Fatalf("%s still highlighted after esc", m.tree.All[i].Path)
+		}
+	}
+	if out := m.View().Content; strings.Contains(out, "[1/3]") {
+		t.Errorf("match counter still shown after esc:\n%s", out)
+	}
+	at(t, m, "top.g[0].u_leaf")
+	// n searches again with the remembered query, highlighting it again.
+	keys(m, "n")
+	at(t, m, "top.g[1].u_leaf")
+	if len(m.matches) != 3 || !m.isMatch[m.current().Index] {
+		t.Errorf("n after esc: matches = %d", len(m.matches))
+	}
+}
