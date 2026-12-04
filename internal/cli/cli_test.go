@@ -1,0 +1,40 @@
+package cli
+
+import (
+	"errors"
+	"flag"
+	"io"
+	"slices"
+	"testing"
+)
+
+func TestParse(t *testing.T) {
+	s, err := Parse([]string{"-f", "a.f", "--top", "soc_top", "-Iinc", "-DX=1", "-f", "b.f", "extra.sv"}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := s.Design
+	if !slices.Equal(d.Filelists, []string{"a.f", "b.f"}) || !slices.Equal(d.Tops, []string{"soc_top"}) ||
+		!slices.Equal(d.IncludeDirs, []string{"inc"}) || !slices.Equal(d.Defines, []string{"X=1"}) ||
+		!slices.Equal(d.Files, []string{"extra.sv"}) {
+		t.Errorf("design options = %+v", d)
+	}
+}
+
+func TestParseNeedsDesign(t *testing.T) {
+	if _, err := Parse([]string{"--top", "x"}, io.Discard); err == nil {
+		t.Error("want an error with no -f and no files")
+	}
+}
+
+func TestParseHelp(t *testing.T) {
+	if _, err := Parse([]string{"-h"}, io.Discard); !errors.Is(err, flag.ErrHelp) {
+		t.Errorf("err = %v, want flag.ErrHelp", err)
+	}
+	if code := Run([]string{"-h"}, io.Discard, io.Discard); code != 0 {
+		t.Errorf("-h exit = %d", code)
+	}
+	if code := Run([]string{"--bogus"}, io.Discard, io.Discard); code != 2 {
+		t.Errorf("bad flag exit = %d", code)
+	}
+}

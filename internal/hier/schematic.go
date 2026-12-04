@@ -1,0 +1,585 @@
+package hier
+
+import (
+	"slices"
+
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/elab"
+	"github.com/jfetkotto/svparse/v2/sema"
+)
+
+// Schematic is what one node contains, as a netlist to draw: the node's own
+// ports, and cells for its child instances and generate blocks, its
+// registers and its logic. Nets are named by the signals they carry in the
+// node's scope, so two pins on the same signal are connected.
+type Schematic struct {
+	Ports []SchPort
+	Cells []*Cell
+}
+
+// PinDir is which way a port or pin carries a signal.
+type PinDir uint8
+
+const (
+	In PinDir = iota
+	Out
+	// InOut is an inout port, or an interface port, which can both drive
+	// and read.
+	InOut
+)
+
+// SchPort is one of the node's own ports.
+type SchPort struct {
+	Name string
+	// Net is the net the port is wired to, when it is not Name: in a
+	// cloud's gates, an output is wired to whatever computes it.
+	Net string
+	Dir PinDir
+	// Bits is the port's width; 0 when it has no static size.
+	Bits int
+	Line int
+}
+
+// CellKind says what a Cell is drawn as.
+type CellKind uint8
+
+const (
+	// CellInstance is a child instance: a rectangle.
+	CellInstance CellKind = iota
+	// CellBlock is a generate block: a rectangle whose pins are the
+	// signals of this node it reads and drives.
+	CellBlock
+	// CellFlop is a register: a flip-flop.
+	CellFlop
+	// CellLogic is combinational logic: a continuous assignment, an
+	// always_comb (or always @*) block, or the logic inside a clocked
+	// process that computes its flops' D inputs. It is drawn as a cloud.
+	CellLogic
+	// CellGate is an operator inside logic: Label is its symbol ("&",
+	// "==", "mux"), its inputs are its operands, and a mux's first input is
+	// its select.
+	CellGate
+	// CellConst is a constant inside logic, Label its text.
+	CellConst
+)
+
+// Cell is one thing inside a node.
+type Cell struct {
+	Kind CellKind
+	// Name is the instance or block name, the register name, or for logic
+	// what it is ("assign", "always_comb", "always_ff logic").
+	Name string
+	// Label is the module name of an instance and the type of a register.
+	Label string
+	// Node is the child of an instance or block.
+	Node *Node
+	// Bits is the width of a register.
+	Bits int
+	// Line (1-based) is where the cell is written in the node's source.
+	Line int
+	// In and Out are the cell's pins: inputs on its left, outputs on its
+	// right. A flop's are D, the clock (Clock set) and an asynchronous reset
+	// R, then Q.
+	In, Out []Pin
+
+	// For logic: what it was built from, to draw its gates and show its
+	// source.
+	src   ast.Node
+	scope *sema.Scope
+	reset string
+	gates *Schematic
+}
+
+// NetName is the net a port is wired to.
+func (p SchPort) NetName() string {
+	if p.Net != "" {
+		return p.Net
+	}
+	return p.Name
+}
+
+// Pin is one connection of a cell.
+type Pin struct {
+	Name string
+	// Nets are the signals the pin is connected to: one for a plain signal,
+	// several for an expression such as {a, b}, none for a constant or an
+	// open port.
+	Nets  []string
+	Clock bool
+	// Inverted is set on a flop's clock or asynchronous reset that acts on
+	// a falling edge (negedge), which is drawn with a bubble.
+	Inverted bool
+}
+
+// Schematic returns what n contains, worked out the first time it is asked
+// for.
+func (n *Node) Schematic() *Schematic {
+	if n.sch == nil {
+		n.sch = buildSchematic(n)
+	}
+	return n.sch
+}
+
+func buildSchematic(n *Node) *Schematic {
+	s := &Schematic{}
+	e := n.src
+	if e == nil || e.Scope == nil {
+		return s
+	}
+	b := &schBuilder{scope: e.Scope}
+	if n.tree != nil && n.tree.model != nil {
+		b.inst = n.tree.model.NewInstance(e.Env)
+	}
+	if n.Kind == Instance {
+		s.Ports = b.ports()
+	}
+	for _, d := range ownBody(e) {
+		b.decl(d)
+	}
+	byElab := map[*elab.Node]*Node{}
+	for _, c := range n.Children {
+		byElab[c.src] = c
+	}
+	for _, c := range e.Children {
+		child := byElab[c]
+		if child == nil {
+			continue
+		}
+		b.cells = append(b.cells, b.childCell(child))
+	}
+	s.Cells = b.cells
+	slices.SortStableFunc(s.Cells, func(a, b *Cell) int { return a.Line - b.Line })
+	return s
+}
+
+// ownBody is the declarations written directly in a node: a module's body,
+// or a generate block's.
+func ownBody(e *elab.Node) []ast.Decl {
+	if g, ok := e.Decl.(*ast.GenerateBlock); ok {
+		return g.Body
+	}
+	if e.Def != nil {
+		if c, ok := e.Def.Decl.(*ast.Container); ok {
+			return c.Body
+		}
+	}
+	return nil
+}
+
+type schBuilder struct {
+	scope *sema.Scope
+	inst  *sema.Instance
+	cells []*Cell
+}
+
+// ports lists the node's own ports in declaration order.
+func (b *schBuilder) ports() []SchPort {
+	var out []SchPort
+	for _, sym := range b.scope.Symbols() {
+		if sym.Kind != sema.SymPort {
+			continue
+		}
+		p := SchPort{Name: sym.Name, Dir: In, Bits: b.bits(sym), Line: line(sym.Decl)}
+		if d, ok := sym.Decl.(*ast.Port); ok {
+			switch d.Direction {
+			case ast.DirOutput:
+				p.Dir = Out
+			case ast.DirInout, ast.DirRef, ast.DirUnspecified:
+				// A port with no direction is an interface port, or an
+				// inout by default (LRM 23.2.2.3).
+				p.Dir = InOut
+			}
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+func (b *schBuilder) bits(sym *sema.Symbol) int {
+	if b.inst == nil {
+		return 0
+	}
+	if t, _ := b.inst.TypeOf(sym); t != nil {
+		if n, ok := sema.Bits(t); ok {
+			return n
+		}
+	}
+	return 0
+}
+
+func line(n ast.Node) int {
+	if n == nil {
+		return 0
+	}
+	return n.Pos().Line + 1
+}
+
+// decl adds the cells of one declaration of the node's own body.
+func (b *schBuilder) decl(d ast.Decl) {
+	switch d := d.(type) {
+	case *ast.ContinuousAssign:
+		c := &Cell{Kind: CellLogic, Name: "assign", Line: line(d), src: d, scope: b.scope}
+		var outs, ins []string
+		for i := range d.Assigns {
+			a := &d.Assigns[i]
+			outs = addAll(outs, b.signals(lvalueRoots(a.LHS)))
+			ins = addAll(ins, b.reads(a.LHS, true))
+			ins = addAll(ins, b.reads(a.RHS, false))
+		}
+		b.addLogic(c, ins, outs)
+	case *ast.Always:
+		if ck, ok := clockOf(d); ok {
+			b.clocked(d, ck)
+			return
+		}
+		name := d.Kind
+		if name == "always" {
+			name = "always @*"
+		}
+		c := &Cell{Kind: CellLogic, Name: name, Line: line(d), src: d, scope: b.scope}
+		local := localNames(d.Body)
+		var outs, ins []string
+		ast.Inspect(d.Body, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.Assign:
+				for _, r := range lvalueRoots(n.LHS) {
+					if !local[r] {
+						outs = addAll(outs, b.signals([]string{r}))
+					}
+				}
+				ins = addAll(ins, b.readsExcept(n.LHS, true, local))
+				ins = addAll(ins, b.readsExcept(n.RHS, false, local))
+				return false
+			case ast.Expr:
+				ins = addAll(ins, b.readsExcept(n, false, local))
+				return false
+			}
+			return true
+		})
+		b.addLogic(c, ins, outs)
+	}
+}
+
+// addLogic adds a logic cell reading ins and driving outs. A signal it both
+// drives and reads is an output only: the cloud holds the loop.
+func (b *schBuilder) addLogic(c *Cell, ins, outs []string) {
+	for _, s := range ins {
+		if !slices.Contains(outs, s) {
+			c.In = append(c.In, Pin{Name: s, Nets: []string{s}})
+		}
+	}
+	for _, s := range outs {
+		c.Out = append(c.Out, Pin{Name: s, Nets: []string{s}})
+	}
+	b.cells = append(b.cells, c)
+}
+
+// clocked adds the flops of a clocked process, and a cloud for the logic
+// that computes their D inputs unless every register simply copies one
+// signal. The cloud is named after the process ("always_ff logic"), as the
+// other clouds are after their source, so that in a state machine it is not
+// mistaken for the next-state logic, which is often an always_comb.
+func (b *schBuilder) clocked(a *ast.Always, ck clock) {
+	local := localNames(a.Body)
+	reset, resetEdge := asyncReset(a)
+	skip := func(name string) bool { return local[name] || name == ck.name || name == reset }
+
+	var regs []string
+	copies := map[string][]string{} // a register's sources when it only copies
+	simple := true
+	var ins []string
+	ast.Inspect(a.Body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.Assign:
+			roots := lvalueRoots(n.LHS)
+			for _, r := range roots {
+				if !skip(r) {
+					regs = addAll(regs, b.signals([]string{r}))
+				}
+			}
+			ins = addAll(ins, b.readsExcept(n.LHS, true, local))
+			rhs := b.readsExcept(n.RHS, false, local)
+			ins = addAll(ins, rhs)
+			id, isIdent := n.RHS.(*ast.Ident)
+			switch {
+			case !isConst(n.RHS) && (!isIdent || len(roots) != 1):
+				simple = false
+			case isIdent && len(roots) == 1:
+				copies[roots[0]] = addAll(copies[roots[0]], b.signals([]string{id.Name}))
+			}
+			return false
+		case *ast.EventTerm:
+			return false
+		case ast.Expr:
+			for _, r := range b.readsExcept(n, false, local) {
+				if r != reset {
+					simple = false
+				}
+				ins = addAll(ins, []string{r})
+			}
+			return false
+		}
+		return true
+	})
+	ins = slices.DeleteFunc(ins, func(s string) bool { return s == ck.name || s == reset })
+	for _, r := range regs {
+		if len(copies[r]) != 1 {
+			simple = false
+		}
+	}
+
+	var next *Cell
+	if !simple {
+		next = &Cell{Kind: CellLogic, Name: a.Kind + " logic", Line: line(a), src: a, scope: b.scope, reset: reset}
+		for _, s := range ins {
+			next.In = append(next.In, Pin{Name: s, Nets: []string{s}})
+		}
+	}
+	for _, r := range regs {
+		sym := b.scope.Lookup(r).Symbol
+		f := &Cell{Kind: CellFlop, Name: r, Bits: b.bits(sym), Line: line(a)}
+		if sym != nil {
+			f.Line = line(sym.Decl)
+			if b.inst != nil {
+				if t, _ := b.inst.TypeOf(sym); t != nil {
+					f.Label = t.String()
+				}
+			}
+		}
+		d := Pin{Name: "D"}
+		if next != nil {
+			net := r + " D" // a space: it cannot clash with a signal
+			next.Out = append(next.Out, Pin{Name: r, Nets: []string{net}})
+			d.Nets = []string{net}
+		} else {
+			d.Nets = copies[r]
+		}
+		f.In = append(f.In, d, Pin{Name: ">", Nets: b.signals([]string{ck.name}), Clock: true, Inverted: ck.edge == "negedge"})
+		if reset != "" {
+			f.In = append(f.In, Pin{Name: "R", Nets: b.signals([]string{reset}), Inverted: resetEdge == "negedge"})
+		}
+		f.Out = []Pin{{Name: "Q", Nets: []string{r}}}
+		b.cells = append(b.cells, f)
+	}
+	if next != nil {
+		b.cells = append(b.cells, next)
+	}
+}
+
+// asyncReset is the signal of a clocked process's second edge, and that
+// edge, as in always_ff @(posedge clk or negedge rst_n); empty when there
+// is none.
+func asyncReset(a *ast.Always) (name, edge string) {
+	ts, ok := a.Body.(*ast.TimedStmt)
+	if !ok || ts.Control == nil {
+		return "", ""
+	}
+	edges := 0
+	for _, ev := range ts.Control.Events {
+		if ev.Edge == "" {
+			continue
+		}
+		edges++
+		if edges == 2 {
+			if id, ok := ev.X.(*ast.Ident); ok {
+				return id.Name, ev.Edge
+			}
+		}
+	}
+	return "", ""
+}
+
+// isConst reports whether an expression reads no names, as '0 and 4'b1 do.
+func isConst(e ast.Expr) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		if _, ok := n.(*ast.Ident); ok {
+			found = true
+		}
+		return !found
+	})
+	return !found
+}
+
+// childCell is a child instance or generate block as a cell.
+func (b *schBuilder) childCell(c *Node) *Cell {
+	if c.Kind == Block {
+		cell := &Cell{Kind: CellBlock, Name: c.Name, Node: c, Line: c.Line}
+		inner := c.Schematic()
+		var reads, drives []string
+		for _, ic := range inner.Cells {
+			for _, p := range ic.In {
+				reads = addAll(reads, p.Nets)
+			}
+			for _, p := range ic.Out {
+				drives = addAll(drives, p.Nets)
+			}
+		}
+		// Only the signals declared outside the block are its pins.
+		outside := func(name string) bool {
+			sym, ok := c.src.Scope.Own(name)
+			return !ok || sym == nil
+		}
+		for _, s := range reads {
+			if outside(s) && !slices.Contains(drives, s) && b.isSignal(s) {
+				cell.In = append(cell.In, Pin{Name: s, Nets: []string{s}})
+			}
+		}
+		for _, s := range drives {
+			if outside(s) && b.isSignal(s) {
+				cell.Out = append(cell.Out, Pin{Name: s, Nets: []string{s}})
+			}
+		}
+		return cell
+	}
+	cell := &Cell{Kind: CellInstance, Name: c.Name, Label: c.Module, Node: c, Line: c.Line}
+	if c.DefKind == "interface" {
+		// An interface is a bundle the modules on it share: it drives a net
+		// of its own name, which its users read.
+		cell.Out = append(cell.Out, Pin{Name: c.Name, Nets: []string{c.Name}})
+	}
+	for _, pb := range c.src.Ports {
+		p := Pin{Name: pb.Name}
+		switch {
+		case pb.Interface != nil:
+			p.Nets = []string{b.interfaceNet(pb.Interface)}
+		case pb.Expr != nil:
+			if pb.Direction == ast.DirOutput {
+				p.Nets = b.signals(lvalueRoots(pb.Expr))
+			} else {
+				p.Nets = b.reads(pb.Expr, false)
+			}
+		}
+		if pb.Direction == ast.DirOutput {
+			cell.Out = append(cell.Out, p)
+		} else {
+			cell.In = append(cell.In, p)
+		}
+	}
+	return cell
+}
+
+// interfaceNet is the net an interface port is connected to: the interface
+// instance's name when it is in this node, or else the name of this node's
+// own interface port it arrived through.
+func (b *schBuilder) interfaceNet(iface *elab.Node) string {
+	if sym, ok := b.scope.Own(iface.Name); ok && sym != nil {
+		return iface.Name
+	}
+	for _, sym := range b.scope.Symbols() {
+		if sym.Kind == sema.SymPort {
+			if p, ok := sym.Decl.(*ast.Port); ok && p.Type.Name == ifaceModule(iface) {
+				return sym.Name
+			}
+		}
+	}
+	return iface.Name
+}
+
+func ifaceModule(e *elab.Node) string {
+	if e.Def != nil {
+		return e.Def.Name
+	}
+	return ""
+}
+
+// signals keeps the names that are signals (variables, nets and ports) of
+// the node, dropping parameters, functions, types and the like.
+func (b *schBuilder) signals(names []string) []string {
+	var out []string
+	for _, n := range names {
+		if b.isSignal(n) && !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func (b *schBuilder) isSignal(name string) bool {
+	sym := b.scope.Lookup(name).Symbol
+	if sym == nil {
+		return false
+	}
+	switch sym.Kind {
+	case sema.SymVariable, sema.SymNet, sema.SymPort, sema.SymInstance:
+		return true
+	}
+	return false
+}
+
+// reads returns the signals an expression reads. For an assignment target
+// (lhs set) the written variable is not read, but its indexes are.
+func (b *schBuilder) reads(e ast.Expr, lhs bool) []string {
+	return b.readsExcept(e, lhs, nil)
+}
+
+func (b *schBuilder) readsExcept(e ast.Expr, lhs bool, local map[string]bool) []string {
+	if e == nil {
+		return nil
+	}
+	var names []string
+	var walk func(e ast.Expr, target bool)
+	walk = func(e ast.Expr, target bool) {
+		switch x := e.(type) {
+		case *ast.Ident:
+			if !target && !local[x.Name] {
+				names = append(names, x.Name)
+			}
+			return
+		case *ast.Index:
+			walk(x.X, target)
+			walk(x.Index, false)
+			return
+		case *ast.RangeSelect:
+			walk(x.X, target)
+			walk(x.Left, false)
+			walk(x.Right, false)
+			return
+		case *ast.WithRange:
+			walk(x.X, target)
+			return
+		case *ast.MemberSelect:
+			walk(x.X, target)
+			return
+		case *ast.Paren:
+			walk(x.X, target)
+			return
+		case *ast.Concat:
+			for _, el := range x.Elems {
+				walk(el, target)
+			}
+			return
+		case *ast.Call:
+			// The function's name is not a signal; its arguments are read.
+			for _, a := range x.Args {
+				walk(a, false)
+			}
+			return
+		}
+		if target {
+			return
+		}
+		ast.Inspect(e, func(n ast.Node) bool {
+			if n == ast.Node(e) {
+				return true
+			}
+			if sub, ok := n.(ast.Expr); ok {
+				walk(sub, false)
+				return false
+			}
+			return true
+		})
+	}
+	walk(e, lhs)
+	return b.signals(names)
+}
+
+// addAll appends the names of more not already in list.
+func addAll(list, more []string) []string {
+	for _, s := range more {
+		if !slices.Contains(list, s) {
+			list = append(list, s)
+		}
+	}
+	return list
+}

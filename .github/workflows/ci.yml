@@ -1,0 +1,34 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The newest 1.26 patch release, for its security fixes: go.mod's
+      # go line is only the oldest Go that builds sprout, and staticcheck
+      # 2026.2.1 cannot read packages built by Go 1.27.
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          check-latest: true
+      - run: go build ./...
+      - run: go vet ./...
+      - run: go mod tidy -diff
+      - run: go test ./... -race
+      - name: Run each benchmark once
+        run: go test ./... -run '^$' -bench . -benchtime=1x
+      - name: Staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@2026.2.1 ./...
+      - name: Govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+      - name: Check formatting
+        run: |
+          fmt_out="$(gofmt -l .)"
+          if [ -n "$fmt_out" ]; then
+            echo "$fmt_out"
+            exit 1
+          fi

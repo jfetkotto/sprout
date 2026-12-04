@@ -1,0 +1,299 @@
+# sprout
+
+<p align="center"><img src="docs/scene.svg" alt="The loading screen: a pixel-art tree with the sun, clouds and birds" width="512"></p>
+
+**S**tructural **P**eek at **R**TL **O**rganisation and **U**PF **T**opology.
+
+sprout browses the elaborated instance hierarchy of a SystemVerilog design
+in the terminal, with vim keys, or in a web browser. It uses [svparse v2](https://github.com/jfetkotto/svparse)
+for full elaboration: parameters are resolved, generate loops and ifs are
+unrolled, and interfaces show up as instances. Power intent from UPF is
+planned.
+
+## Usage
+
+```sh
+sprout -f filelists/soc.f --top soc_top
+```
+
+| Flag | Meaning |
+|---|---|
+| `-f listfile` | read a file list: sources, nested `-f` lists, `+incdir+` and `+define+`; paths are relative to the list (repeatable) |
+| `--top module` | elaborate this module as a root (repeatable); by default every module nothing instantiates |
+| `-I dir` | add an include directory (repeatable) |
+| `-D name[=value]` | define a macro (repeatable); overrides `+define+` in lists |
+| `--config file` | settings file (default `~/.config/sprout/config.yaml`) |
+
+Source files can also be named directly after the flags. `sprout version`
+prints the version, and `sprout init` writes the default settings file (see
+Configuration).
+
+The design loads in the background (about a second for 16,000 files) behind
+a line of progress text; `q`, `esc` or `ctrl-c` quits. When it is ready the
+browser opens.
+
+For something livelier, set `loading.whimsical_loading: true` (below). A tree
+then grows from a seed on the loading screen: the trunk rises, branches spread
+and the canopy fills in, and if elaboration is still going once it is grown,
+its leaves rustle. Behind it the sun rises, its rays twinkling, and clouds
+drift slowly by, the higher ones smaller and slower, as if further off.
+Birds flap across the sky, some in front of the tree and some behind it. On a narrower terminal the sun is left out, and
+one too small for the tree shows the text alone. Once the design has loaded
+the scene stays up and says what was elaborated (`✓ Elaborated soc_top: 128
+instances from 40 files`); press any key but `q` and `esc` to go on to the
+browser. A key pressed while it is still loading goes on as soon as it is
+ready.
+
+svparse is error-tolerant, so a design with errors still shows whatever
+elaborated; the status bar counts errors (`E`) and warnings (`W`).
+
+## Keys
+
+Press `space` for a popup listing these keys, in the bottom right corner as
+Helix shows its key hints.
+
+| Key | Action |
+|---|---|
+| `j` `k`, arrows | down, up (`5j` moves five) |
+| `l`, `→`, `enter` | open a node; on an open node, step into it |
+| `h`, `←` | close a node; on a closed node or leaf, go to the parent |
+| `gg`, `G` | first row, last row (`12G` or `12gg` goes to row 12) |
+| `ctrl-d` `ctrl-u` | half page down, up |
+| `ctrl-f` `ctrl-b` | page down, up |
+| `ctrl-e` `ctrl-y` | scroll the view one row |
+| `H` `M` `L` | top, middle, bottom of the screen |
+| `zo` `zc` `za` | open, close, toggle (`zc` on a leaf closes its parent) |
+| `zO` | open everything below the node |
+| `zR` `zM` | open all, close all |
+| `zz` `zt` `zb` | scroll the node to the middle, top, bottom |
+| `/` `?` | search forward, backward |
+| `n` `N` | next, previous match (wraps at either end) |
+| `*` `#` | search for the module under the cursor: its other instances |
+| `i` | show or hide the info pane on the right |
+| `J` `K` | scroll the info pane down, up (`5J` scrolls five rows) |
+| `ctrl-w >` `ctrl-w <` | widen, narrow the tree pane (`10 ctrl-w >` moves the divider ten columns) |
+| `ctrl-w =` | put the divider back where it started |
+| `esc` | clear search highlights and the message; in the prompt, cancel it. `n` and `N` still repeat the last search |
+| `gh` `gs` | go to the hierarchy, schematic window |
+| `space` | show these keys in a popup (`j` `k` scroll it; `space`, `esc` or `q` close it) |
+| `q`, `ctrl-c` | quit |
+
+A search looks through the whole tree, not only the open part, and opens
+whatever it needs to show a match. It matches instance names and module
+names; a query with a `.` matches full hierarchical paths instead
+(`/g_core[1].u_alu`). As in vim it is case-insensitive unless the query has a
+capital letter. In the prompt, `ctrl-u` clears it and `ctrl-w` deletes a word.
+A bare `/` then `enter` repeats the last search.
+
+The right-hand pane, on terminals at least 80 columns wide, shows the node's
+path, module, where it is instantiated and defined, and its parameters.
+Parameters set by the instantiation are marked `*`.
+
+It also lists the node's registers: the variables its own code assigns in a
+clocked process (`always_ff`, or `always @` with `posedge`, `negedge` or
+`edge`), with their type and size in bits for this instance's parameters, and
+their clock and edge. Output ports driven this way are marked `port`, and memories
+count every bit. Registers inside a generate block are listed on that block's
+node. A heading sums them up, such as `3 registers, 24 flip-flops, all
+clocked by ↑clk`. The arrow is the clock edge: `↑` posedge, `↓` negedge, `↕`
+either (`edge`). When registers use different clocks, or both edges of one,
+the heading says `multi clock` and each row gives its own. Press `i` to hide it and
+give the tree the full width, and `i` again to bring it back. When it holds
+more than fits, `J` and `K` (or the wheel over it) scroll it, and its first
+and last rows say how much is out of view.
+
+### Windows
+
+The bottom row of the screen is a bar naming sprout's windows, with the one
+on screen highlighted. Each has a key after `g` (`gh` for the hierarchy, `gs`
+for the schematic), and clicking its name in the bar also switches to it. The
+node selected is shared between windows.
+
+### Schematic
+
+`gs` draws what the node selected in the hierarchy contains. Its ports are at
+the sides, inputs on the left and outputs on the right. Inside, instances and
+generate blocks are rectangles with their ports along their edges, registers
+are flip-flops (`D`, `Q`, the clock's `>` and an asynchronous reset `R`, with
+a bubble `○` on a clock or reset that acts on a falling edge), and
+combinational logic is a cloud: one per `assign` and `always_comb`, and one
+per clocked process that does more than copy a signal, named `always_ff
+logic`, for the logic inside it that computes its flip-flops' `D` inputs. Signals flow from left to right, and wires run between the columns;
+feedback through a register loops back along the bottom.
+
+| Key | Action |
+|---|---|
+| `h` `j` `k` `l`, arrows | pan left, down, up, right (`10l` pans further) |
+| `ctrl-d` `ctrl-u`, `ctrl-f` `ctrl-b` | half page, page down and up |
+| `0` `$` | left, right edge |
+| `gg` `G` | top, bottom |
+| `tab` `shift-tab` | select the next, previous object; the info pane describes it |
+| `enter` | open the selected instance or block (show its schematic and select it in the hierarchy), or logic (show its gates); with a pin of logic highlighted, open the logic with the pin's port highlighted inside, so `]` goes on through its gates; with another pin or port highlighted, follow it (an instance's pin goes in through its port) |
+| `backspace`, `u` | back up to the parent, or out of logic |
+| `(` `)` | highlight the selection's previous, next pin, with its net |
+| `gd` | go to what drives the highlighted net, across module edges |
+| `[` `]` | go to the highlighted net's previous, next load, wrapping round, including those in the parent where it leaves through an output port |
+| `esc` | clear the selection, the highlighted net and the search highlight |
+| `/` `?` | search the drawing forward, backward |
+| `n` `N` | next, previous match |
+| `*` `#` | search for the selected instance's module, or the selected object's name |
+
+With the mouse, click to select, double-click an instance or logic to open
+it (or a pin to follow it), right-click to go back up, drag to pan, and scroll with the wheel: up and down, or with shift (or a
+sideways wheel) left and right.
+
+Click a wire to highlight its net; its name is written along it, wherever
+there is room on a straight stretch of wire, and the info pane lists what
+drives it and where it goes. A second click on a crossing picks the other
+wire. The status bar names what is selected after the module's path (a
+pin with its net, an instance with its module, or the highlighted net),
+shortening the path rather than the name when the window is narrow.
+
+Click a pin's name, or a port, to highlight it and light its net; `gd` then
+goes to the net's driver and `]` and `[` step through its loads, each with
+the pin the net arrives at highlighted, so you can walk a net from end to
+end. Neither stops at a module's edge where the way on is clear: `gd` goes
+up through an input port to what drives the instance's pin in the parent,
+and down through an instance's output to what drives it inside, until it
+reaches a register, logic or a port of the top. It stops at an edge where
+the net has no single driver, or a pin is wired to an expression of several
+signals. `]` and `[` only step through loads: an instance's or a generate
+block's pin is a load, which `enter` goes into, but where the net leaves
+through an output port they go on to what reads it in the parent (up to
+2,000 loads, for a clock). Inside a logic cloud's gates both stay in the
+cloud. Double-click a pin (or press `enter` on it) to follow its signal: an
+input goes to what drives it, an output to its first load. Following crosses
+the hierarchy: an instance's pin goes down to the port inside, and a port goes up
+to the parent, on to the driver of an input or the loads of an output there.
+
+Search works as in the hierarchy (smartcase, by substring, sharing the last
+query) but within the drawing on screen: it matches instances by name or
+module, other objects (ports, flip-flops, logic) by name, and nets by name;
+a query with a dot matches instances and blocks by path. Matches are
+highlighted, and the search moves through them column by column, objects
+first and then nets; landing on a net highlights it. With only a net
+highlighted, `*` and `#` search for its name.
+
+Opening logic shows its gates: operators as small rounded boxes, `if`, `?:`
+and `case` as multiplexers (`S` is the select), and anything harder, such as a
+loop, as one box. A clocked process's asynchronous reset is left out, as it
+goes to the flip-flops' `R`. The info pane shows the source, numbered and
+coloured, as it does whenever logic is selected. A port of the gates follows back out to the cloud's pin. `i`, `J` `K`, `ctrl-w` and `space` work as in the
+hierarchy.
+
+### Mouse
+
+Drag the divider between the panes to resize them; neither pane gets
+narrower than 20 columns. Click a row to select it and open or close it, and
+scroll with the wheel: it scrolls whichever pane the pointer is over. sprout captures the mouse to do this, so to select text on screen hold
+your terminal's override key while dragging (shift in most terminals, option
+in iTerm2 and Terminal.app).
+
+### Web browser
+
+```sh
+sprout gui -f filelists/soc.f --top soc_top
+```
+
+`sprout gui` takes the same flags, loads the design, then serves the browser
+as a web page on a free port of `localhost` and opens it in your default web
+browser. It stops on `ctrl-c`.
+
+| Flag | Meaning |
+|---|---|
+| `--addr host:port` | listen here instead, such as `localhost:8080` |
+| `--no-open` | print the address without opening a browser |
+
+The page shows the same windows, info pane, status bar and window bar, in
+the theme's colours, with the same keys and mouse actions, except that `q`
+does nothing (close the tab instead).
+
+Its schematic window draws in vector graphics, with the usual symbols:
+instances are rectangles, generate blocks dashed ones, registers flip-flops
+with the clock's triangle (and a bubble on a falling-edge clock or reset), logic a cloud, and inside logic, AND, OR, XOR and
+NOT are gate symbols (with a bubble for an inverted one), a multiplexer a
+trapezoid with its select coming up from below, and other operators boxes.
+Wires join at dots. Everything in the terminal's schematic works the same
+way, and the drawing also zooms: `+` and `-`, `=` to fit it to the window,
+or the wheel with `ctrl` (or a trackpad's pinch), round the pointer. The
+wheel alone pans, sideways with `shift`. Outside macOS, browsers keep `ctrl-w` to close the
+tab, so drag the divider to resize the panes there. The server answers only
+requests addressed to `localhost`, unless `--addr` names another interface,
+so other web sites cannot read the design through your browser.
+
+## Configuration
+
+`~/.config/sprout/config.yaml` (or `$XDG_CONFIG_HOME/sprout/config.yaml`) sets
+the colours and the starting layout. `sprout init` writes it with every
+default spelt out, ready to edit; it leaves an existing file alone unless
+given `--force`, and `--config file` writes somewhere else. Every key is
+optional; these are the defaults:
+
+```yaml
+theme:
+  instance: "#89b4fa"     # instance names
+  module: "#a6adc8"       # (module names)
+  block: "#f9e2af"        # generate blocks
+  param: "#94e2d5"        # parameter values
+  selected_fg: "#1e1e2e"  # the cursor row
+  selected_bg: "#89b4fa"
+  match: "#f38ba8"        # search matches
+  status_fg: "#cdd6f4"    # the status bar
+  status_bg: "#313244"
+  border: "#45475a"       # the pane divider
+  guide: "#585b70"        # tree lines
+  label: "#7f849c"        # labels and fold markers
+  error: "#f38ba8"        # error count and messages
+  warning: "#fab387"      # warning count
+
+loading:
+  whimsical_loading: false  # true grows a tree while loading, then waits for a key
+  colours:                  # the scene on the whimsical loading screen
+    tree_trunk: "#a87f5f"
+    tree_leaf: "#a6e3a1"
+    tree_shade: "#5e9e63"   # leaves in shadow
+    tree_ground: "#6c5b4b"
+    sky_sun: "#f9e2af"
+    sky_rays: "#fab387"
+    sky_bird: "#9399b2"
+    sky_cloud: "#cdd6f4"
+
+layout:
+  info_width: 0           # starting width of the info pane; 0 sizes it from the terminal
+  show_info: true         # false starts with the info pane hidden (i shows it)
+```
+
+`theme` colours the browser; the loading scene has its own colours under
+`loading.colours`, so changing one leaves the other alone. A colour is
+`#rrggbb`, `#rgb` or an ANSI colour number (`0` to `255`). An
+unknown key or a value that is not a colour is an error, so a typo is not
+silently ignored.
+
+## Layout
+
+| Package | Role |
+|---|---|
+| `internal/cli` | command line |
+| `internal/design` | file lists, parsing and elaboration through svparse's public packages |
+| `internal/hier` | sprout's own hierarchy model, independent of svparse types; UPF data will attach here |
+| `internal/config` | `config.yaml` |
+| `internal/schematic` | lays out a node's netlist as a schematic with routed wires, in text or SVG |
+| `internal/tui` | the bubbletea browser |
+| `internal/gui` | the web browser: an HTTP server and an embedded page |
+
+## Development
+
+```sh
+go build ./... && go vet ./... && go test -race ./... && test -z "$(gofmt -l .)"
+go run . -f ../minisoc/filelists/soc.f --top soc_top    # small hand-written SoC
+go run . -f ../demosoc/filelists/soc.f --top soc_top    # 69,000-instance stress test
+```
+
+The picture at the top, `docs/scene.svg`, is drawn by the loading screen's
+own code, and a test fails if it falls out of step. After changing the scene
+or its default colours, redraw it with
+`go test ./internal/tui -run TestSceneSVG -update`.
+
+## Licence
+
+BSD 3-Clause. See [LICENSE](LICENSE).
