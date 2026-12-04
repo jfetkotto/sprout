@@ -1,0 +1,11 @@
+# compiled binary, if ever built inside the repo (e.g. `go build -o sprout .`)
+/sprout
+
+# go test binaries
+*.test
+
+# editor/OS cruft
+.DS_Store
+
+# goreleaser output
+/dist/
