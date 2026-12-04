@@ -52,6 +52,11 @@ type Model struct {
 
 	width, height int
 
+	// detailW is the detail pane's width as the user set it; 0 sizes it from
+	// the terminal. dragging is true while the divider is held with the mouse.
+	detailW  int
+	dragging bool
+
 	// Key state: a count typed before a command ("5j"), and the first key
 	// of a two-key command ("g", "z") with the count that preceded it.
 	count        int
@@ -72,7 +77,13 @@ type Model struct {
 
 // New returns a browser that will load the design described by opts.
 func New(opts design.Options, cfg config.Config) *Model {
-	return &Model{opts: opts, st: newStyles(cfg.Theme), loading: true, searchDir: 1}
+	return &Model{
+		opts:      opts,
+		st:        newStyles(cfg.Theme),
+		loading:   true,
+		searchDir: 1,
+		detailW:   cfg.Layout.DetailWidth,
+	}
 }
 
 type loadedMsg struct {
@@ -122,6 +133,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.files = len(msg.res.Files)
 		m.errCount, m.warnings = msg.res.Counts()
 		m.loadTime = msg.took
+	case tea.MouseClickMsg, tea.MouseMotionMsg, tea.MouseReleaseMsg, tea.MouseWheelMsg:
+		if !m.loading {
+			m.mouse(msg)
+		}
 	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+c" && !m.searching {
 			return m, tea.Quit

@@ -48,6 +48,8 @@ whatever elaborated; the status bar counts errors (`E`) and warnings (`W`).
 | `/` `?` | search forward, backward |
 | `n` `N` | next, previous match (wraps at either end) |
 | `*` `#` | search for the module under the cursor: its other instances |
+| `ctrl-w >` `ctrl-w <` | widen, narrow the tree pane (`10 ctrl-w >` moves the divider ten columns) |
+| `ctrl-w =` | put the divider back where it started |
 | `esc` | clear search highlights and the message; in the prompt, cancel it. `n` and `N` still repeat the last search |
 | `q`, `ctrl-c` | quit |
 
@@ -62,10 +64,19 @@ The right-hand pane, on terminals at least 80 columns wide, shows the node's
 path, module, where it is instantiated and defined, and its parameters.
 Parameters set by the instantiation are marked `*`.
 
-## Colours
+### Mouse
+
+Drag the divider between the panes to resize them; neither pane gets
+narrower than 20 columns. Click a row to select it, and scroll with the
+wheel. sprout captures the mouse to do this, so to select text on screen hold
+your terminal's override key while dragging (shift in most terminals, option
+in iTerm2 and Terminal.app).
+
+## Configuration
 
 `~/.config/sprout/config.yaml` (or `$XDG_CONFIG_HOME/sprout/config.yaml`) sets
-the colours. Every key is optional; these are the defaults:
+the colours and the starting layout. Every key is optional; these are the
+defaults:
 
 ```yaml
 theme:
@@ -83,6 +94,9 @@ theme:
   label: "#7f849c"        # labels and fold markers
   error: "#f38ba8"        # error count and messages
   warning: "#fab387"      # warning count
+
+layout:
+  detail_width: 0         # starting width of the detail pane; 0 sizes it from the terminal
 ```
 
 A colour is `#rrggbb`, `#rgb` or an ANSI colour number (`0` to `255`). An
