@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="sch" width="350" height="70" viewBox="-20 -20 350 70"><style>svg {
+  --bg: #1e1e2e;
+  --instance: #89b4fa; --module: #a6adc8; --block: #f9e2af; --param: #94e2d5;
+  --selected-fg: #1e1e2e; --selected-bg: #89b4fa; --match: #f38ba8;
+  --status-fg: #cdd6f4; --status-bg: #313244; --border: #45475a;
+  --guide: #585b70; --label: #7f849c; --error: #f38ba8; --warning: #fab387;
+  --row: 1.4em;
+}/* The schematic window. The SVG comes from the server; its parts are
+   styled here, in the theme's colours. */
+#sch { flex: 1; min-width: 20ch; overflow: hidden; position: relative; outline: none; cursor: grab; }
+#sch.dragging { cursor: grabbing; }
+#sch-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.sch { overflow: visible; font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+.sch text { font-size: 10px; fill: var(--status-fg); user-select: none; }
+.sch .name { font-size: 12px; fill: var(--instance); font-weight: bold; }
+.sch .block .name { fill: var(--block); }
+.sch .flop .name { fill: var(--param); }
+.sch .port .name { fill: var(--status-fg); }
+.sch .label { fill: var(--module); }
+.sch .pin { fill: var(--label); cursor: pointer; }
+.sch .op { font-size: 12px; fill: var(--status-fg); }
+.sch .op-small { font-size: 8px; fill: var(--label); }
+.sch .const { fill: var(--param); }
+.sch .box { fill: none; stroke: var(--instance); stroke-width: 1.5; }
+.sch .block .box { stroke: var(--block); stroke-dasharray: 5 3; }
+.sch .flop-shape { fill: none; stroke: var(--param); stroke-width: 1.5; }
+.sch .clock { fill: none; stroke: var(--param); stroke-width: 1.2; }
+.sch .cloud { fill: none; stroke: var(--module); stroke-width: 1.3; }
+.sch .gate-shape { fill: none; stroke: var(--status-fg); stroke-width: 1.4; }
+.sch .gate-line { fill: none; stroke: var(--guide); stroke-width: 1.2; }
+.sch .port-shape { fill: none; stroke: var(--status-fg); stroke-width: 1.3; }
+.sch .wire { fill: none; stroke: var(--guide); stroke-width: 1.2; }
+.sch .dot { fill: var(--guide); }
+.sch .hit { fill: none; stroke: transparent; stroke-width: 9; cursor: pointer; }
+.sch .pinhit { fill: transparent; cursor: pointer; }
+.sch .obj { cursor: pointer; }
+.sch .obj .box, .sch .obj .flop-shape, .sch .obj .gate-shape, .sch .obj .cloud { pointer-events: all; }
+.sch .net.lit .wire { stroke: var(--match); stroke-width: 2.2; }
+.sch .net.lit .dot { fill: var(--match); }
+.sch .obj.selected .box, .sch .obj.selected .flop-shape, .sch .obj.selected .gate-shape,
+.sch .obj.selected .cloud, .sch .obj.selected .port-shape { stroke: var(--selected-bg); stroke-width: 2.5; }
+.sch .obj.selected .name { fill: var(--selected-bg); }
+.sch .obj.match .name, .sch .obj.match .label { fill: var(--match); text-decoration: underline; }
+ svg{background:#1e1e2e}</style><g class="wires"><g class="net" data-net="0"><path class="hit" d="M125 5H195"/><path class="wire" d="M125 5H195"/></g></g><g class="objs"><g class="obj const" data-obj="0"><text x="122" y="8.5" class="const" text-anchor="end">1&#39;b1</text><rect class="pinhit" x="119" y="0" width="11" height="10" data-obj="0" data-pin="-1"/></g><g class="obj port" data-obj="1"><path class="port-shape" d="M195 -1h9l5 6l-5 6h-9z"/><text x="213" y="9" class="name">apb.pready</text></g></g></svg>

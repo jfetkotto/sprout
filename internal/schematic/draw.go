@@ -29,12 +29,19 @@ var wireGlyphs = map[uint8]rune{
 type canvas struct {
 	w, h int
 	grid [][]Glyph
-	// arms holds, per cell, the wire directions of each net through it.
-	arms []map[int]uint8
+	// arms holds, by cell (y*w + x), the wire directions of each net
+	// through it. It is sparse: most of a large drawing is empty.
+	arms map[int]map[int]uint8
 }
 
-func newCanvas(w, h int) *canvas {
-	c := &canvas{w: w, h: h, grid: make([][]Glyph, h), arms: make([]map[int]uint8, w*h)}
+// newCanvas makes a canvas w by h, with a grid of glyphs if text is set;
+// a vector drawing needs only the wires.
+func newCanvas(w, h int, text bool) *canvas {
+	c := &canvas{w: w, h: h, arms: map[int]map[int]uint8{}}
+	if !text {
+		return c
+	}
+	c.grid = make([][]Glyph, h)
 	for y := range c.grid {
 		c.grid[y] = make([]Glyph, w)
 		for x := range c.grid[y] {
@@ -108,9 +115,6 @@ func (c *canvas) vline(net, x, y0, y1 int) {
 // cross there without connecting.
 func (c *canvas) inkWires() {
 	for i, nets := range c.arms {
-		if len(nets) == 0 {
-			continue
-		}
 		var all uint8
 		for _, b := range nets {
 			all |= b
@@ -181,7 +185,54 @@ func (e *chanEntry) rows() []int {
 	return slices.Compact(rows)
 }
 
+// draw routes the wires and draws everything in text.
 func (l *layout) draw() *Drawing {
+	cv := l.route(true)
+	cv.inkWires()
+
+	// The objects, on top.
+	d := &Drawing{W: cv.w, H: cv.h, grid: cv.grid}
+	d.Objects, d.Nets = l.objects(func(n *node, obj int) {
+		n.draw(cv, n.x, n.y, obj+1)
+		markPins(cv, n)
+	})
+	return d
+}
+
+// objects lists the ports and cells column by column, calling each with
+// its index, and the nets with what they join.
+func (l *layout) objects(each func(n *node, obj int)) ([]Object, []Net) {
+	var objs []Object
+	objOf := map[*node]int{}
+	for _, layer := range l.layers {
+		for _, n := range layer {
+			if n.kind == nodeDummy {
+				continue
+			}
+			objs = append(objs, Object{Port: n.port, Cell: n.cell, X: n.x, Y: n.y, W: n.w, H: n.h})
+			objOf[n] = len(objs) - 1
+			each(n, len(objs)-1)
+		}
+	}
+	var nets []Net
+	for _, name := range l.names {
+		nt := l.nets[name]
+		dn := Net{Name: name}
+		for _, s := range nt.sources {
+			dn.Drivers = append(dn.Drivers, end(objOf[s.n], s, true))
+		}
+		for _, k := range nt.sinks {
+			dn.Loads = append(dn.Loads, end(objOf[k.n], k, false))
+		}
+		nets = append(nets, dn)
+	}
+	return objs, nets
+}
+
+// route places the columns and channels, and draws the wires on a new
+// canvas, with a grid of glyphs if text is set. Every net is drawn, its id
+// its index in l.names.
+func (l *layout) route(text bool) *canvas {
 	nl := len(l.layers)
 	// Column widths.
 	colW := make([]int, nl)
@@ -288,7 +339,7 @@ func (l *layout) draw() *Drawing {
 		for i, e := range trackOrder(need) {
 			e.track = i
 		}
-		chanW[c] = max(len(need)+2, 4)
+		chanW[c] = max(len(need)+2, l.sh.minChan)
 	}
 
 	colX := make([]int, nl)
@@ -309,7 +360,7 @@ func (l *layout) draw() *Drawing {
 	if len(lanes) > 0 {
 		h = bottom + 1 + len(lanes) + 1
 	}
-	cv := newCanvas(w, h)
+	cv := newCanvas(w, h, text)
 	netID := map[string]int{}
 	for i, name := range l.names {
 		netID[name] = i
@@ -373,34 +424,7 @@ func (l *layout) draw() *Drawing {
 			cv.hline(netID[name], k.n.x-1, k.n.x-1, k.n.y+k.n.in[k.pin].dy)
 		}
 	}
-	cv.inkWires()
-
-	// The objects, on top.
-	d := &Drawing{W: w, H: h, grid: cv.grid}
-	objOf := map[*node]int{}
-	for _, layer := range l.layers {
-		for _, n := range layer {
-			if n.kind == nodeDummy {
-				continue
-			}
-			d.Objects = append(d.Objects, Object{Port: n.port, Cell: n.cell, X: n.x, Y: n.y, W: n.w, H: n.h})
-			objOf[n] = len(d.Objects) - 1
-			n.draw(cv, n.x, n.y, len(d.Objects))
-			markPins(cv, n)
-		}
-	}
-	for _, name := range l.names {
-		nt := l.nets[name]
-		dn := Net{Name: name}
-		for _, s := range nt.sources {
-			dn.Drivers = append(dn.Drivers, end(objOf[s.n], s, true))
-		}
-		for _, k := range nt.sinks {
-			dn.Loads = append(dn.Loads, end(objOf[k.n], k, false))
-		}
-		d.Nets = append(d.Nets, dn)
-	}
-	return d
+	return cv
 }
 
 func end(obj int, t term, out bool) End {
