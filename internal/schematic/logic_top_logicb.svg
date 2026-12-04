@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="sch" width="460" height="110" viewBox="-20 -20 460 110"><style>svg {
+  --bg: #1e1e2e;
+  --instance: #89b4fa; --module: #a6adc8; --block: #f9e2af; --param: #94e2d5;
+  --selected-fg: #1e1e2e; --selected-bg: #89b4fa; --match: #f38ba8;
+  --status-fg: #cdd6f4; --status-bg: #313244; --border: #45475a;
+  --guide: #585b70; --label: #7f849c; --error: #f38ba8; --warning: #fab387;
+  --row: 1.4em;
+}/* The schematic window. The SVG comes from the server; its parts are
+   styled here, in the theme's colours. */
+#sch { flex: 1; min-width: 20ch; overflow: hidden; position: relative; outline: none; cursor: grab; }
+#sch.dragging { cursor: grabbing; }
+#sch-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.sch { overflow: visible; font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+.sch text { font-size: 10px; fill: var(--status-fg); user-select: none; }
+.sch .name { font-size: 12px; fill: var(--instance); font-weight: bold; }
+.sch .block .name { fill: var(--block); }
+.sch .flop .name { fill: var(--param); }
+.sch .port .name { fill: var(--status-fg); }
+.sch .label { fill: var(--module); }
+.sch .pin { fill: var(--label); cursor: pointer; }
+.sch .op { font-size: 12px; fill: var(--status-fg); }
+.sch .op-small { font-size: 8px; fill: var(--label); }
+.sch .const { fill: var(--param); }
+.sch .box { fill: none; stroke: var(--instance); stroke-width: 1.5; }
+.sch .block .box { stroke: var(--block); stroke-dasharray: 5 3; }
+.sch .flop-shape { fill: none; stroke: var(--param); stroke-width: 1.5; }
+.sch .clock { fill: none; stroke: var(--param); stroke-width: 1.2; }
+.sch .cloud { fill: none; stroke: var(--module); stroke-width: 1.3; }
+.sch .gate-shape { fill: none; stroke: var(--status-fg); stroke-width: 1.4; }
+.sch .gate-line { fill: none; stroke: var(--guide); stroke-width: 1.2; }
+.sch .port-shape { fill: none; stroke: var(--status-fg); stroke-width: 1.3; }
+.sch .wire { fill: none; stroke: var(--guide); stroke-width: 1.2; }
+.sch .dot { fill: var(--guide); }
+.sch .hit { fill: none; stroke: transparent; stroke-width: 9; cursor: pointer; }
+.sch .pinhit { fill: transparent; cursor: pointer; }
+.sch .obj { cursor: pointer; }
+.sch .obj .box, .sch .obj .flop-shape, .sch .obj .gate-shape, .sch .obj .cloud { pointer-events: all; }
+.sch .net.lit .wire { stroke: var(--match); stroke-width: 2.2; }
+.sch .net.lit .dot { fill: var(--match); }
+.sch .obj.selected .box, .sch .obj.selected .flop-shape, .sch .obj.selected .gate-shape,
+.sch .obj.selected .cloud, .sch .obj.selected .port-shape { stroke: var(--selected-bg); stroke-width: 2.5; }
+.sch .obj.selected .name { fill: var(--selected-bg); }
+.sch .obj.match .name, .sch .obj.match .label { fill: var(--match); text-decoration: underline; }
+ svg{background:#1e1e2e}</style><g class="wires"><g class="net" data-net="0"><path class="hit" d="M45 5H65M65 15H115M65 5V15"/><path class="wire" d="M45 5H65M65 15H115M65 5V15"/></g><g class="net" data-net="1"><path class="hit" d="M45 25H75M75 35H115M75 25V35"/><path class="wire" d="M45 25H75M75 35H115M75 25V35"/></g><g class="net" data-net="2"><path class="hit" d="M305 25H375"/><path class="wire" d="M305 25H375"/></g><g class="net" data-net="3"><path class="hit" d="M305 45H375"/><path class="wire" d="M305 45H375"/></g><g class="net" data-net="4"><path class="hit" d="M155 25H225"/><path class="wire" d="M155 25H225"/></g></g><g class="objs"><g class="obj port" data-obj="0"><path class="port-shape" d="M31 -1h9l5 6l-5 6h-9z"/><text x="25" y="9" class="name" text-anchor="end">a</text></g><g class="obj port" data-obj="1"><path class="port-shape" d="M31 19h9l5 6l-5 6h-9z"/><text x="25" y="29" class="name" text-anchor="end">b</text></g><g class="obj gate" data-obj="2"><rect class="gate-shape" x="115" y="5" width="40" height="40" rx="4"/><text x="135" y="29" class="op" text-anchor="middle">+</text><rect class="pinhit" x="110" y="10" width="11" height="10" data-obj="2" data-pin="1"/><rect class="pinhit" x="110" y="30" width="11" height="10" data-obj="2" data-pin="2"/><rect class="pinhit" x="149" y="20" width="11" height="10" data-obj="2" data-pin="-1"/></g><g class="obj gate" data-obj="3"><rect class="gate-shape" x="225" y="15" width="80" height="40" rx="4"/><text x="265" y="39" class="op" text-anchor="middle">split</text><rect class="pinhit" x="220" y="20" width="11" height="10" data-obj="3" data-pin="1"/><rect class="pinhit" x="293" y="20" width="17" height="10" data-obj="3" data-pin="-1"/><text x="301" y="28.5" class="pin" text-anchor="end" data-obj="3" data-pin="-1">c</text><rect class="pinhit" x="293" y="40" width="17" height="10" data-obj="3" data-pin="-2"/><text x="301" y="48.5" class="pin" text-anchor="end" data-obj="3" data-pin="-2">s</text></g><g class="obj port" data-obj="4"><path class="port-shape" d="M375 19h9l5 6l-5 6h-9z"/><text x="393" y="29" class="name">c</text></g><g class="obj port" data-obj="5"><path class="port-shape" d="M375 39h9l5 6l-5 6h-9z"/><text x="393" y="49" class="name">s</text></g></g></svg>

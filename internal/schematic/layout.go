@@ -146,7 +146,10 @@ type node struct {
 	w, h  int
 	in    []pin
 	out   []pin
-	draw  func(c *canvas, x, y, obj int)
+	// draw draws the node in text, svg in vector graphics: a node is shaped
+	// for one or the other.
+	draw func(c *canvas, x, y, obj int)
+	svg  func(b *svgWriter, x, y, obj int)
 }
 
 // pin is where a wire meets a node: its row (dy), and for an output the
@@ -168,18 +171,36 @@ type net struct {
 	sinks   []term
 }
 
-// Layout lays out s.
+// Layout lays out s for a terminal, a character to a grid cell.
 func Layout(s *hier.Schematic) *Drawing {
-	l := &layout{nets: map[string]*net{}}
+	l := newLayout(s, textShapes)
+	return l.draw()
+}
+
+// shapes sizes the nodes for one kind of drawing, and spaces them.
+type shapes struct {
+	port func(*hier.SchPort) *node
+	cell func(*hier.Cell) *node
+	// gap is the rows between a cell and the node above it, minChan the
+	// least width of a channel between columns.
+	gap, minChan int
+}
+
+var textShapes = shapes{port: portNode, cell: cellNode, gap: 1, minChan: 4}
+
+// newLayout places the nodes of s, shaped by sh: everything but the wires.
+func newLayout(s *hier.Schematic, sh shapes) *layout {
+	l := &layout{nets: map[string]*net{}, sh: sh}
 	l.build(s)
 	l.assignLayers()
 	l.addDummies()
 	l.order()
 	l.place()
-	return l.draw()
+	return l
 }
 
 type layout struct {
+	sh     shapes
 	nodes  []*node
 	nets   map[string]*net
 	names  []string // nets in the order first seen, for stable output
@@ -202,11 +223,10 @@ func (l *layout) netFor(name string) *net {
 func (l *layout) build(s *hier.Schematic) {
 	for i := range s.Ports {
 		p := &s.Ports[i]
-		n := portNode(p)
-		l.nodes = append(l.nodes, n)
+		l.nodes = append(l.nodes, l.sh.port(p))
 	}
 	for _, c := range s.Cells {
-		l.nodes = append(l.nodes, cellNode(c))
+		l.nodes = append(l.nodes, l.sh.cell(c))
 	}
 	for _, n := range l.nodes {
 		for i, p := range n.out {
@@ -482,7 +502,7 @@ func (l *layout) place() {
 				}
 			}
 			if prev != nil && (prev.kind == nodeCell || n.kind == nodeCell) {
-				cursor++ // a blank row between cells
+				cursor += l.sh.gap // blank rows between cells
 			}
 			n.y = cursor
 			if count > 0 {
