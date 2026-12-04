@@ -497,6 +497,20 @@ func TestToggleInfoPane(t *testing.T) {
 	}
 }
 
+func TestStartHidden(t *testing.T) {
+	cfg := config.Default()
+	cfg.Layout.ShowDetail = false
+	m := New(design.Options{}, cfg)
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
+	if _, d := m.panes(); d != 0 {
+		t.Fatalf("show_detail false: detail %d, want hidden", d)
+	}
+	keys(m, "i")
+	if _, d := m.panes(); d != 40 {
+		t.Errorf("i: detail %d, want 40", d)
+	}
+}
+
 func TestConfiguredDetailWidth(t *testing.T) {
 	cfg := config.Default()
 	cfg.Layout.DetailWidth = 30

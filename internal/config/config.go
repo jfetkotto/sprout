@@ -39,6 +39,9 @@ type Layout struct {
 	// columns; 0 sizes it from the terminal width. It can be changed while
 	// browsing, by dragging the divider or with ctrl-w < and >.
 	DetailWidth int `yaml:"detail_width"`
+	// ShowDetail says whether the detail (info) pane is shown at start; i
+	// shows and hides it while browsing.
+	ShowDetail bool `yaml:"show_detail"`
 }
 
 // Config is the whole configuration file.
@@ -65,7 +68,7 @@ func Default() Config {
 		Label:      "#7f849c",
 		Error:      "#f38ba8",
 		Warning:    "#fab387",
-	}}
+	}, Layout: Layout{ShowDetail: true}}
 }
 
 // DefaultPath is $XDG_CONFIG_HOME/sprout/config.yaml, or
