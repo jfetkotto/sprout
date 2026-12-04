@@ -52,6 +52,7 @@ Helix shows its key hints.
 | `n` `N` | next, previous match (wraps at either end) |
 | `*` `#` | search for the module under the cursor: its other instances |
 | `i` | show or hide the info pane on the right |
+| `J` `K` | scroll the info pane down, up (`5J` scrolls five rows) |
 | `ctrl-w >` `ctrl-w <` | widen, narrow the tree pane (`10 ctrl-w >` moves the divider ten columns) |
 | `ctrl-w =` | put the divider back where it started |
 | `esc` | clear search highlights and the message; in the prompt, cancel it. `n` and `N` still repeat the last search |
@@ -75,13 +76,15 @@ clocked process (`always_ff`, or `always @` with `posedge`, `negedge` or
 their clock. Output ports driven this way are marked `port`, and memories
 count every bit. Registers inside a generate block are listed on that block's
 node. Press `i` to hide it and
-give the tree the full width, and `i` again to bring it back.
+give the tree the full width, and `i` again to bring it back. When it holds
+more than fits, `J` and `K` (or the wheel over it) scroll it, and its first
+and last rows say how much is out of view.
 
 ### Mouse
 
 Drag the divider between the panes to resize them; neither pane gets
 narrower than 20 columns. Click a row to select it and open or close it, and
-scroll with the wheel. sprout captures the mouse to do this, so to select text on screen hold
+scroll with the wheel: it scrolls whichever pane the pointer is over. sprout captures the mouse to do this, so to select text on screen hold
 your terminal's override key while dragging (shift in most terminals, option
 in iTerm2 and Terminal.app).
 
