@@ -483,7 +483,7 @@ func (m *Model) schInfoLines(w int) []string {
 	}
 	at(c.Line)
 	if c.Kind == hier.CellLogic {
-		out = append(append(out, ""), m.sourceLines(c)...)
+		out = append(out, m.sourceSection(c, w)...)
 	}
 	return out
 }
@@ -771,22 +771,47 @@ func (m *Model) cloudInfoLines(w int) []string {
 			out = append(out, kv("at", fmt.Sprintf("%s:%d", relPath(f), c.Line))...)
 		}
 	}
-	return append(append(out, ""), m.sourceLines(c)...)
+	return append(out, m.sourceSection(c, w)...)
 }
 
-// sourceLines is a logic cell's source, numbered and coloured.
-func (m *Model) sourceLines(c *hier.Cell) []string {
+// sourceSection is a logic cell's source as the info pane's last section:
+// a rule across the pane to set it apart from the description above, a
+// heading naming the lines, then the code.
+func (m *Model) sourceSection(c *hier.Cell, w int) []string {
 	file := schFile(m.sch.node)
-	lines := m.fileLines(file)
-	from, to := c.SourceLines()
-	if from < 1 || from > len(lines) {
-		return []string{m.st.label.Render("(source not found)")}
+	from, to := m.sourceRange(c, file)
+	heading := m.st.title.Render("Source")
+	switch {
+	case from > 0 && from == to:
+		heading += m.st.label.Render(fmt.Sprintf("  line %d", from))
+	case from > 0:
+		heading += m.st.label.Render(fmt.Sprintf("  lines %d-%d", from, to))
 	}
-	// The statements end at to; their closing keywords follow.
+	out := []string{"", m.st.label.Render(strings.Repeat("─", max(w, 1))), heading, ""}
+	return append(out, m.sourceLines(file, from, to)...)
+}
+
+// sourceRange is the lines of a logic cell's source: its statements, then
+// the closing keywords that follow them. from is 0 if the file cannot be
+// read.
+func (m *Model) sourceRange(c *hier.Cell, file string) (from, to int) {
+	lines := m.fileLines(file)
+	from, to = c.SourceLines()
+	if from < 1 || from > len(lines) {
+		return 0, 0
+	}
 	for to < len(lines) && closing(lines[to]) {
 		to++
 	}
-	to = min(to, len(lines))
+	return from, min(to, len(lines))
+}
+
+// sourceLines is lines from to to of a file, numbered and coloured.
+func (m *Model) sourceLines(file string, from, to int) []string {
+	lines := m.fileLines(file)
+	if from < 1 {
+		return []string{m.st.label.Render("(source not found)")}
+	}
 	numW := len(fmt.Sprint(to))
 	var out []string
 	for i := from; i <= to; i++ {
