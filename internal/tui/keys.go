@@ -101,6 +101,10 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		m.moveTo(len(m.rows) - 1)
 	case "space":
 		m.help, m.helpOffset = true, 0
+	case "J":
+		m.scrollInfo(n)
+	case "K":
+		m.scrollInfo(-n)
 	case "i":
 		m.hideInfo = !m.hideInfo
 		if !m.hideInfo && m.width < infoMinWidth {
@@ -215,11 +219,16 @@ func (m *Model) mouse(msg tea.Msg) {
 	case tea.MouseReleaseMsg:
 		m.dragging = false
 	case tea.MouseWheelMsg:
+		// The wheel scrolls the pane under the pointer.
+		scroll := m.scrollView
+		if infoW > 0 && msg.X > treeW {
+			scroll = m.scrollInfo
+		}
 		switch msg.Button {
 		case tea.MouseWheelUp:
-			m.scrollView(-3)
+			scroll(-3)
 		case tea.MouseWheelDown:
-			m.scrollView(3)
+			scroll(3)
 		}
 	}
 }
