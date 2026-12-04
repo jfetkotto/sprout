@@ -131,7 +131,7 @@ feedback through a register loops back along the bottom.
 | `esc` | clear the selection and the highlighted net |
 
 With the mouse, click to select, double-click an instance or logic to open
-it, drag to pan, and scroll with the wheel: up and down, or with shift (or a
+it, right-click to go back up, drag to pan, and scroll with the wheel: up and down, or with shift (or a
 sideways wheel) left and right.
 
 Click a wire to highlight its net; the info pane lists what drives it and

@@ -220,6 +220,12 @@ func (m *Model) mouse(msg tea.Msg) {
 			}
 			return
 		}
+		// A right click in the schematic goes up: out of logic, or to the
+		// parent.
+		if msg.Button == tea.MouseRight && m.win == schematicWin && msg.Y < h && msg.X < treeW {
+			m.schematicUp()
+			return
+		}
 		if msg.Button != tea.MouseLeft || msg.Y >= h {
 			return
 		}
