@@ -96,7 +96,7 @@ type Model struct {
 func New(opts design.Options, cfg config.Config) *Model {
 	return &Model{
 		opts:      opts,
-		st:        newStyles(cfg.Theme),
+		st:        newStyles(cfg.Theme, cfg.Loading.Colours),
 		loading:   true,
 		searchDir: 1,
 		infoW:     cfg.Layout.InfoWidth,

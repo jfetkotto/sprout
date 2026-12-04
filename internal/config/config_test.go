@@ -110,7 +110,7 @@ func TestDefaultFile(t *testing.T) {
 		t.Errorf("default.yaml differs from Default:\n%+v\n%+v", cfg, Default())
 	}
 	// Every setting is spelt out, so the file shows what can be set.
-	var want, got map[string]map[string]any
+	var want, got map[string]any
 	out, err := yaml.Marshal(Default())
 	if err != nil {
 		t.Fatal(err)
@@ -121,15 +121,41 @@ func TestDefaultFile(t *testing.T) {
 	if err := yaml.Unmarshal(DefaultFile, &got); err != nil {
 		t.Fatal(err)
 	}
-	for section, keys := range want {
-		for k := range keys {
-			if _, ok := got[section][k]; !ok {
-				t.Errorf("default.yaml lacks %s.%s", section, k)
+	var check func(prefix string, want, got map[string]any)
+	check = func(prefix string, want, got map[string]any) {
+		for k, v := range want {
+			g, ok := got[k]
+			if !ok {
+				t.Errorf("default.yaml lacks %s%s", prefix, k)
+				continue
+			}
+			if sub, ok := v.(map[string]any); ok {
+				gsub, _ := g.(map[string]any)
+				check(prefix+k+".", sub, gsub)
 			}
 		}
 	}
+	check("", want, got)
 	if !strings.Contains(string(DefaultFile), "whimsical_loading: false") {
 		t.Error("default.yaml should turn whimsical_loading off")
+	}
+}
+
+func TestSceneColours(t *testing.T) {
+	cfg, err := Load(write(t, "loading:\n  colours:\n    sky_bird: \"#000\"\n"), true)
+	if err != nil || cfg.Loading.Colours.SkyBird != "#000" || cfg.Loading.Colours.SkySun != Default().Loading.Colours.SkySun {
+		t.Errorf("loading.colours.sky_bird: %+v, %v", cfg.Loading.Colours, err)
+	}
+	if cfg.Theme != Default().Theme {
+		t.Error("a scene colour changed the theme")
+	}
+	_, err = Load(write(t, "loading:\n  colours:\n    tree_leaf: green\n"), true)
+	if err == nil || !strings.Contains(err.Error(), "loading.colours.tree_leaf") {
+		t.Errorf("bad scene colour: %v", err)
+	}
+	// They are no longer theme keys.
+	if _, err := Load(write(t, "theme:\n  tree_leaf: \"#000\"\n"), true); err == nil {
+		t.Error("theme.tree_leaf should be an unknown key")
 	}
 }
 
