@@ -98,12 +98,15 @@ func TestShowInfo(t *testing.T) {
 }
 
 func TestLoading(t *testing.T) {
-	if Default().Loading.FullGrow {
-		t.Error("full_grow should be off by default")
+	if !Default().Loading.WaitForKey {
+		t.Error("wait_for_key should be on by default")
 	}
-	cfg, err := Load(write(t, "loading:\n  full_grow: true\n"), true)
-	if err != nil || !cfg.Loading.FullGrow {
-		t.Errorf("loading.full_grow: %+v, %v", cfg.Loading, err)
+	cfg, err := Load(write(t, "loading:\n  wait_for_key: false\n"), true)
+	if err != nil || cfg.Loading.WaitForKey {
+		t.Errorf("loading.wait_for_key: false: %+v, %v", cfg.Loading, err)
+	}
+	if _, err := Load(write(t, "loading:\n  full_grow: true\n"), true); err == nil {
+		t.Error("the removed full_grow should be an unknown key")
 	}
 }
 

@@ -5,11 +5,7 @@ import (
 	"flag"
 	"io"
 	"slices"
-	"strings"
 	"testing"
-
-	"github.com/jfetkotto/sprout/internal/config"
-	"github.com/jfetkotto/sprout/internal/tui"
 )
 
 func TestParse(t *testing.T) {
@@ -22,34 +18,6 @@ func TestParse(t *testing.T) {
 		!slices.Equal(d.IncludeDirs, []string{"inc"}) || !slices.Equal(d.Defines, []string{"X=1"}) ||
 		!slices.Equal(d.Files, []string{"extra.sv"}) {
 		t.Errorf("design options = %+v", d)
-	}
-}
-
-func TestParseGrow(t *testing.T) {
-	s, err := Parse([]string{"-f", "a.f", "--grow"}, io.Discard)
-	if err != nil || !s.UI.FullGrow {
-		t.Errorf("--grow: %+v, %v", s, err)
-	}
-	if s, _ := Parse([]string{"-f", "a.f"}, io.Discard); s.UI.FullGrow {
-		t.Error("FullGrow set without --grow")
-	}
-	if strings.Contains(usage, "grow") {
-		t.Error("--grow is hidden, but the usage mentions it")
-	}
-}
-
-func TestUIOptions(t *testing.T) {
-	cfg := config.Default()
-	for _, c := range []struct {
-		flag, setting, want bool
-	}{
-		{false, false, false}, {true, false, true}, {false, true, true}, {true, true, true},
-	} {
-		cfg.Loading.FullGrow = c.setting
-		s := &Settings{UI: tui.UI{FullGrow: c.flag}}
-		if got := uiOptions(s, cfg).FullGrow; got != c.want {
-			t.Errorf("--grow %v, full_grow %v: FullGrow %v", c.flag, c.setting, got)
-		}
 	}
 }
 

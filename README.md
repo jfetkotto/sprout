@@ -30,12 +30,17 @@ tree grows from a seed on the loading screen: the trunk rises, branches spread
 and the canopy fills in, and if elaboration is still going once it is grown,
 its leaves rustle. Behind it the sun rises, its rays twinkling, and birds flap
 across the sky. On a narrower terminal the sun is left out, and one too small
-for the tree shows the progress text alone. `q`, `esc` or `ctrl-c` quits while it loads.
+for the tree shows the progress text alone. `q`, `esc` or `ctrl-c` quits at
+any point.
 
-The browser normally opens as soon as the design is ready, often before the
-tree has grown. Set `loading.full_grow: true` (below) to watch it grow every
-time; any key but `q` and `esc` then skips the wait. svparse is error-tolerant, so a design with errors still shows
-whatever elaborated; the status bar counts errors (`E`) and warnings (`W`).
+Once the design has loaded, the loading screen stays up and says what was
+elaborated (`✓ Elaborated soc_top: 128 instances from 40 files`); press any
+other key to go on to the browser. A key pressed while it is still loading
+goes on as soon as it is ready. Set `loading.wait_for_key: false` (below) to
+open the browser as soon as the design is ready instead.
+
+svparse is error-tolerant, so a design with errors still shows whatever
+elaborated; the status bar counts errors (`E`) and warnings (`W`).
 
 ## Keys
 
@@ -130,7 +135,7 @@ theme:
   sky_bird: "#9399b2"
 
 loading:
-  full_grow: false        # true waits for the tree to finish growing
+  wait_for_key: true      # false opens the browser as soon as the design loads
 
 layout:
   info_width: 0           # starting width of the info pane; 0 sizes it from the terminal
@@ -159,11 +164,6 @@ go build ./... && go vet ./... && go test -race ./... && test -z "$(gofmt -l .)"
 go run . -f ../minisoc/filelists/soc.f --top soc_top    # small hand-written SoC
 go run . -f ../demosoc/filelists/soc.f --top soc_top    # 69,000-instance stress test
 ```
-
-`--grow`, left out of `sprout -h`, does what `loading.full_grow: true` does for
-one run: the loading screen stays up until its tree has finished growing (then
-a second more), however quickly the design loads. It is handy for working on
-the animation with a small design such as minisoc.
 
 ## Licence
 
