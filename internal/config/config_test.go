@@ -83,27 +83,27 @@ func TestDefaultPath(t *testing.T) {
 	}
 }
 
-func TestShowDetail(t *testing.T) {
-	if !Default().Layout.ShowDetail {
-		t.Error("the detail pane should show by default")
+func TestShowInfo(t *testing.T) {
+	if !Default().Layout.ShowInfo {
+		t.Error("the info pane should show by default")
 	}
-	cfg, err := Load(write(t, "layout:\n  detail_width: 30\n"), true)
-	if err != nil || !cfg.Layout.ShowDetail {
-		t.Errorf("show_detail left out: %+v, %v", cfg.Layout, err)
+	cfg, err := Load(write(t, "layout:\n  info_width: 30\n"), true)
+	if err != nil || !cfg.Layout.ShowInfo {
+		t.Errorf("show_info left out: %+v, %v", cfg.Layout, err)
 	}
-	cfg, err = Load(write(t, "layout:\n  show_detail: false\n"), true)
-	if err != nil || cfg.Layout.ShowDetail {
-		t.Errorf("show_detail: false: %+v, %v", cfg.Layout, err)
+	cfg, err = Load(write(t, "layout:\n  show_info: false\n"), true)
+	if err != nil || cfg.Layout.ShowInfo {
+		t.Errorf("show_info: false: %+v, %v", cfg.Layout, err)
 	}
 }
 
 func TestLayout(t *testing.T) {
-	cfg, err := Load(write(t, "layout:\n  detail_width: 48\n"), true)
-	if err != nil || cfg.Layout.DetailWidth != 48 || cfg.Theme != Default().Theme {
+	cfg, err := Load(write(t, "layout:\n  info_width: 48\n"), true)
+	if err != nil || cfg.Layout.InfoWidth != 48 || cfg.Theme != Default().Theme {
 		t.Errorf("layout: %+v, %v", cfg, err)
 	}
-	_, err = Load(write(t, "layout:\n  detail_width: -3\n"), true)
-	if err == nil || !strings.Contains(err.Error(), "layout.detail_width") {
+	_, err = Load(write(t, "layout:\n  info_width: -3\n"), true)
+	if err == nil || !strings.Contains(err.Error(), "layout.info_width") {
 		t.Errorf("negative width: err = %v", err)
 	}
 }
