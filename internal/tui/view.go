@@ -49,15 +49,17 @@ func (m *Model) loadingView() string {
 	if len(m.opts.Filelists) > 0 {
 		from = " from " + strings.Join(m.opts.Filelists, ", ")
 	}
-	verb := " Elaborating "
-	if m.loaded != nil {
-		verb = " Elaborated " // waiting for the tree (--grow)
+	line := m.st.title.Render(spinner[m.spin%len(spinner)]) + " Elaborating " + what + from + m.st.label.Render("  (q to quit)")
+	if l := m.loaded; l != nil {
+		// Done, and waiting for a key to go on to the browser.
+		var tops []string
+		for _, r := range l.tree.Roots {
+			tops = append(tops, r.Name)
+		}
+		line = m.st.title.Render("✓") + fmt.Sprintf(" Elaborated %s: %s from %s",
+			strings.Join(tops, ", "), plural(len(l.tree.All), "instance"), plural(len(l.res.Files), "file")) +
+			m.st.label.Render("  (any key to start, q to quit)")
 	}
-	hint := "  (q to quit)"
-	if m.fullGrow {
-		hint = "  (any key to skip, q to quit)"
-	}
-	line := m.st.title.Render(spinner[m.spin%len(spinner)]) + verb + what + from + m.st.label.Render(hint)
 	if m.width == 0 || m.height == 0 {
 		// No window size yet: there is nothing to centre in.
 		return "\n  " + line + "\n"

@@ -33,10 +33,19 @@ func newModelWith(t *testing.T, cfg config.Config) *Model {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cfg.Loading.WaitForKey = false
 	m := New(design.Options{}, cfg)
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
 	m.Update(loadedMsg{res: res, tree: hier.Build(res.Design)})
 	return m
+}
+
+// browsing is the default configuration without the wait for a key after
+// loading, for tests that go straight to the browser.
+func browsing() config.Config {
+	cfg := config.Default()
+	cfg.Loading.WaitForKey = false
+	return cfg
 }
 
 func press(s string) tea.KeyPressMsg {
@@ -354,7 +363,7 @@ func TestEscClearsHighlights(t *testing.T) {
 	}
 }
 
-func TestFullGrowWaitsForTree(t *testing.T) {
+func TestWaitForKey(t *testing.T) {
 	res, err := design.Load(context.Background(), design.Options{
 		Filelists: []string{filepath.Join("..", "design", "testdata", "lists", "top.f")},
 	})
@@ -363,82 +372,60 @@ func TestFullGrowWaitsForTree(t *testing.T) {
 	}
 	loaded := loadedMsg{res: res, tree: hier.Build(res.Design)}
 
-	// Without --grow the design shows as soon as it has loaded.
-	m := New(design.Options{}, config.Default())
+	// With wait_for_key off the design shows as soon as it has loaded.
+	m := New(design.Options{}, browsing())
 	m.Update(loaded)
 	if m.loading {
-		t.Fatal("design not shown at once without --grow")
+		t.Fatal("design not shown at once with wait_for_key off")
 	}
 
-	m = New(design.Options{Tops: []string{"top"}}, config.Default())
-	m.fullGrow = true
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	m.Update(tickMsg{})
+	// By default the loading screen stays, however long, until a key.
+	m = New(design.Options{}, config.Default())
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
 	m.Update(loaded)
-	if !m.loading {
-		t.Fatal("--grow: design shown before the tree grew")
-	}
-	if out := ansi.Strip(m.View().Content); !strings.Contains(out, "Elaborated top") {
-		t.Errorf("waiting view does not say the design is done:\n%s", out)
-	}
-	for m.loading {
-		if m.spin > m.growHold() {
-			t.Fatalf("still loading at frame %d", m.spin)
-		}
-		if m.spin < m.growHold()-growPause && tree.grown(m.spin) {
-			t.Fatalf("tree grown at frame %d, before the pause", m.spin)
-		}
+	for range 200 {
 		m.Update(tickMsg{})
 	}
-	if m.spin != m.growHold() || len(m.rows) == 0 {
-		t.Errorf("shown at frame %d (want %d) with %d rows", m.spin, m.growHold(), len(m.rows))
+	if !m.loading {
+		t.Fatal("design shown without a key")
 	}
-
-	// Any key but esc skips the wait: at once when the design is ready.
-	m = New(design.Options{}, config.Default())
-	m.fullGrow = true
-	m.Update(loaded)
-	if !strings.Contains(ansi.Strip(m.View().Content), "any key to skip") {
-		t.Error("waiting view does not say a key skips")
-	}
-	if _, cmd := m.Update(press("x")); isQuit(cmd) || m.loading {
-		t.Error("a key should skip the wait and show the design")
-	}
-	// Before the design is ready, a key stops the wait for when it is.
-	m = New(design.Options{}, config.Default())
-	m.fullGrow = true
-	m.Update(press("j"))
-	if m.fullGrow || !m.loading {
-		t.Fatal("a key before loading should only stop the wait")
-	}
-	m.Update(loaded)
-	if m.loading {
-		t.Error("after a skip, the design should show as soon as it loads")
-	}
-	// esc and q quit while waiting.
-	for _, k := range []string{"esc", "q"} {
-		m = New(design.Options{}, config.Default())
-		m.fullGrow = true
-		m.Update(loaded)
-		if _, cmd := m.Update(press(k)); !isQuit(cmd) {
-			t.Errorf("%s should quit while waiting for the tree", k)
+	out := ansi.Strip(m.View().Content)
+	for _, want := range []string{"Elaborated top: 8 instances from 2 files", "any key to start, q to quit"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("waiting view lacks %q:\n%s", want, out)
 		}
 	}
+	if _, cmd := m.Update(press("x")); isQuit(cmd) || m.loading || len(m.rows) == 0 {
+		t.Error("a key should go on to the browser")
+	}
+	if m.cursor != 0 || m.msg != "Press space for the list of keys" {
+		t.Errorf("the key that starts the browser should not act in it: cursor %d, msg %q", m.cursor, m.msg)
+	}
 
-	// A design that loads after the tree has grown shows at once.
+	// A key before the design has loaded shows it as soon as it has.
 	m = New(design.Options{}, config.Default())
-	m.fullGrow = true
-	m.spin = m.growHold() + 5
+	m.Update(press("j"))
+	if !m.loading {
+		t.Fatal("a key before loading should not end the loading")
+	}
 	m.Update(loaded)
 	if m.loading {
-		t.Error("--grow: a late design should show at once")
+		t.Error("after an early key, the design should show as soon as it loads")
+	}
+
+	// q and esc quit while waiting.
+	for _, k := range []string{"esc", "q"} {
+		m = New(design.Options{}, config.Default())
+		m.Update(loaded)
+		if _, cmd := m.Update(press(k)); !isQuit(cmd) {
+			t.Errorf("%s should quit while waiting for a key", k)
+		}
 	}
 
 	// A load error is not held back.
 	m = New(design.Options{}, config.Default())
-	m.fullGrow = true
 	if _, cmd := m.Update(loadedMsg{err: errors.New("boom")}); !isQuit(cmd) {
-		t.Error("--grow held back a load error")
+		t.Error("a load error should quit at once")
 	}
 }
 
@@ -640,6 +627,7 @@ func TestStartHidden(t *testing.T) {
 func TestConfiguredInfoWidth(t *testing.T) {
 	cfg := config.Default()
 	cfg.Layout.InfoWidth = 30
+	cfg.Loading.WaitForKey = false
 	m := New(design.Options{}, cfg)
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
 	if tr, d := m.panes(); tr != 69 || d != 30 {
@@ -768,7 +756,7 @@ func TestRegistersInInfoPane(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := New(design.Options{}, config.Default())
+	m := New(design.Options{}, browsing())
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	m.Update(loadedMsg{res: res, tree: hier.Build(res.Design)})
 	if all := strings.Join(screen(m), "\n"); strings.Contains(all, "registers") {
@@ -795,7 +783,7 @@ func regsModel(t *testing.T) *Model {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := New(design.Options{}, config.Default())
+	m := New(design.Options{}, browsing())
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 9}) // 8 rows above the status line
 	m.Update(loadedMsg{res: res, tree: hier.Build(res.Design)})
 	keys(m, "j")

@@ -3,7 +3,6 @@ package tui
 
 import (
 	"context"
-	"math"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -13,20 +12,10 @@ import (
 	"github.com/jfetkotto/sprout/internal/hier"
 )
 
-// UI holds options for the browser itself rather than the design.
-type UI struct {
-	// FullGrow keeps the loading screen up until its tree has finished
-	// growing, even when the design loads sooner: the hidden --grow flag,
-	// for watching the animation on a small design.
-	FullGrow bool
-}
-
 // Run loads the design and browses it until the user quits. It returns the
 // load error, if loading failed.
-func Run(opts design.Options, cfg config.Config, ui UI) error {
-	m := New(opts, cfg)
-	m.fullGrow = ui.FullGrow
-	final, err := tea.NewProgram(m).Run()
+func Run(opts design.Options, cfg config.Config) error {
+	final, err := tea.NewProgram(New(opts, cfg)).Run()
 	if err != nil {
 		return err
 	}
@@ -41,13 +30,15 @@ type Model struct {
 	opts design.Options
 	st   styles
 
-	// Loading. With fullGrow, a design that loads before the tree is grown
-	// waits in loaded until it is, and a little longer.
-	loading  bool
-	spin     int
-	err      error
-	fullGrow bool
-	loaded   *loadedMsg
+	// Loading. With waitKey, a loaded design waits in loaded, the loading
+	// screen still up, until a key is pressed; keyed records a key pressed
+	// before it had loaded, which shows it as soon as it has.
+	loading bool
+	spin    int
+	err     error
+	waitKey bool
+	keyed   bool
+	loaded  *loadedMsg
 
 	// The design.
 	tree               *hier.Tree
@@ -108,6 +99,7 @@ func New(opts design.Options, cfg config.Config) *Model {
 		loading:   true,
 		searchDir: 1,
 		infoW:     cfg.Layout.InfoWidth,
+		waitKey:   cfg.Loading.WaitForKey,
 		hideInfo:  !cfg.Layout.ShowInfo,
 	}
 }
@@ -148,10 +140,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickMsg:
 		if m.loading {
 			m.spin++
-			if m.loaded != nil && m.spin >= m.growHold() {
-				m.finishLoading(*m.loaded)
-				return m, nil
-			}
 			return m, tick()
 		}
 	case loadedMsg:
@@ -159,8 +147,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.err = msg.err
 			return m, tea.Quit
 		}
-		if m.fullGrow && m.spin < m.growHold() {
-			m.loaded = &msg // wait for the tree
+		if m.waitKey && !m.keyed {
+			m.loaded = &msg // the loading screen stays until a key
 			return m, nil
 		}
 		m.finishLoading(msg)
@@ -183,24 +171,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// growPause is how many frames the finished tree stays on screen before a
-// design that waited for it is shown: a second, so it is seen complete.
-const growPause = 10
-
-// growHold is the frame a waiting design is shown at.
-func (m *Model) growHold() int {
-	return int(math.Ceil(float64(tree.maxDist)/growPerFrame)) + growPause
-}
-
 // loadingKey handles a key on the loading screen: esc and q quit, and any
-// other key stops waiting for the tree, showing the design as soon as it is
-// ready (at once if it already is).
+// other key goes on to the browser, at once if the design has loaded and as
+// soon as it has otherwise.
 func (m *Model) loadingKey(k tea.KeyPressMsg) tea.Cmd {
 	switch k.String() {
 	case "esc", "q":
 		return tea.Quit
 	}
-	m.fullGrow = false
+	m.keyed = true
 	if m.loaded != nil {
 		m.finishLoading(*m.loaded)
 	}
