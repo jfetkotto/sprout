@@ -1,0 +1,216 @@
+package hier
+
+import (
+	"context"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/jfetkotto/sprout/internal/design"
+)
+
+func schTree(t *testing.T) *Tree {
+	t.Helper()
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{filepath.Join("testdata", "sch.sv")},
+		Tops:  []string{"sch_top"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Build(res.Design)
+}
+
+func cellNamed(s *Schematic, kind CellKind, name string) *Cell {
+	for _, c := range s.Cells {
+		if c.Kind == kind && c.Name == name {
+			return c
+		}
+	}
+	return nil
+}
+
+func pinNets(pins []Pin) map[string][]string {
+	out := map[string][]string{}
+	for _, p := range pins {
+		out[p.Name] = p.Nets
+	}
+	return out
+}
+
+func TestSchematic(t *testing.T) {
+	s := schTree(t).Roots[0].Schematic()
+	var ports []string
+	for _, p := range s.Ports {
+		ports = append(ports, p.Name)
+	}
+	if !slices.Equal(ports, []string{"clk", "rst_n", "en", "limit", "hit", "shown"}) {
+		t.Errorf("ports = %q", ports)
+	}
+	if s.Ports[3].Bits != 8 || s.Ports[3].Dir != In || s.Ports[4].Dir != Out {
+		t.Errorf("limit, hit = %+v, %+v", s.Ports[3], s.Ports[4])
+	}
+
+	// count has always_ff logic, as it adds and has an enable.
+	count := cellNamed(s, CellFlop, "count")
+	if count == nil || count.Bits != 8 {
+		t.Fatalf("count flop = %+v", count)
+	}
+	in := pinNets(count.In)
+	if !slices.Equal(in["D"], []string{"count D"}) || !slices.Equal(in[">"], []string{"clk"}) ||
+		!slices.Equal(in["R"], []string{"rst_n"}) || !count.In[1].Clock {
+		t.Errorf("count pins = %+v", count.In)
+	}
+	next := cellNamed(s, CellLogic, "always_ff logic")
+	if next == nil || !slices.Equal(pinNets(next.In)["en"], []string{"en"}) ||
+		!slices.Equal(pinNets(next.In)["count"], []string{"count"}) {
+		t.Fatalf("always_ff logic = %+v", next)
+	}
+	if _, ok := pinNets(next.In)["rst_n"]; ok {
+		t.Error("the asynchronous reset should go to R, not the logic")
+	}
+
+	// held only copies count: no logic, D is count itself, and no reset.
+	held := cellNamed(s, CellFlop, "held")
+	if held == nil || !slices.Equal(pinNets(held.In)["D"], []string{"count"}) || len(held.In) != 2 {
+		t.Errorf("held = %+v", held)
+	}
+
+	hit := cellNamed(s, CellLogic, "assign")
+	if hit == nil || !slices.Equal(pinNets(hit.Out)["hit"], []string{"hit"}) ||
+		len(hit.In) != 2 {
+		t.Errorf("assign = %+v", hit)
+	}
+
+	buf := cellNamed(s, CellInstance, "u_buf")
+	if buf == nil || buf.Label != "sch_buf" || buf.Node == nil ||
+		!slices.Equal(pinNets(buf.In)["a"], []string{"held"}) || !slices.Equal(pinNets(buf.Out)["y"], []string{"shown"}) {
+		t.Errorf("u_buf = %+v", buf)
+	}
+
+	// Inside the child: its own ports and an always_comb cloud.
+	inner := buf.Node.Schematic()
+	if len(inner.Ports) != 2 || cellNamed(inner, CellLogic, "always_comb") == nil {
+		t.Errorf("u_buf inside = %+v", inner)
+	}
+}
+
+func TestSchematicBlock(t *testing.T) {
+	// A generate block's pins are the signals of the parent it reads and
+	// drives.
+	s := schTree(t).Roots[0].Schematic()
+	g := cellNamed(s, CellBlock, "g[1]")
+	if g == nil || g.Node == nil {
+		t.Fatalf("no g[1] in %+v", s.Cells)
+	}
+	if !slices.Equal(pinNets(g.In)["count"], []string{"count"}) || !slices.Equal(pinNets(g.Out)["dup"], []string{"dup"}) {
+		t.Errorf("g[1] pins: in %+v, out %+v", g.In, g.Out)
+	}
+}
+
+func gateLabels(s *Schematic) []string {
+	var out []string
+	for _, c := range s.Cells {
+		out = append(out, c.Label)
+	}
+	return out
+}
+
+func TestLogic(t *testing.T) {
+	s := schTree(t).Roots[0].Schematic()
+
+	// assign hit = (count == limit): one comparator.
+	hit := cellNamed(s, CellLogic, "assign")
+	g := hit.Logic()
+	if !slices.Equal(gateLabels(g), []string{"=="}) {
+		t.Errorf("assign gates = %q", gateLabels(g))
+	}
+	var ports []string
+	for _, p := range g.Ports {
+		ports = append(ports, p.Name)
+	}
+	if !slices.Equal(ports, []string{"count", "limit", "hit"}) {
+		t.Errorf("assign ports = %q", ports)
+	}
+	if out := g.Ports[2]; out.NetName() != g.Cells[0].Out[0].Nets[0] {
+		t.Errorf("hit is wired to %q, not the comparator", out.NetName())
+	}
+	if from, to := hit.SourceLines(); from != 16 || to != 16 {
+		t.Errorf("assign source lines %d-%d", from, to)
+	}
+
+	// count's always_ff logic leaves out the reset branch: count + 1, chosen
+	// by en.
+	next := cellNamed(s, CellLogic, "always_ff logic")
+	labels := gateLabels(next.Logic())
+	slices.Sort(labels)
+	if !slices.Equal(labels, []string{"+", "1'b1", "mux"}) {
+		t.Errorf("always_ff logic gates = %q", labels)
+	}
+	if from, to := next.SourceLines(); from != 12 || to != 14 {
+		t.Errorf("always_ff logic source lines %d-%d", from, to)
+	}
+
+	// Only logic has gates.
+	if cellNamed(s, CellFlop, "count").Logic() != nil {
+		t.Error("a flop has gates")
+	}
+}
+
+func TestLogicShapes(t *testing.T) {
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{filepath.Join("testdata", "logic.sv")},
+		Tops:  []string{"logic_top"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := Build(res.Design).Roots[0].Schematic()
+	var clouds []*Cell
+	for _, c := range s.Cells {
+		if c.Kind == CellLogic {
+			clouds = append(clouds, c)
+		}
+	}
+	if len(clouds) != 3 {
+		t.Fatalf("%d clouds", len(clouds))
+	}
+
+	// The case is one multiplexer; a | b | 8'hff is one gate of three.
+	g := clouds[0].Logic()
+	var mux, or *Cell
+	for _, c := range g.Cells {
+		switch c.Label {
+		case "mux":
+			mux = c
+		case "|":
+			or = c
+		}
+	}
+	if mux == nil || len(mux.In) != 4 || mux.In[0].Name != "S" || mux.In[3].Name != "default" {
+		t.Errorf("case mux = %+v", mux)
+	}
+	if or == nil || len(or.In) != 3 {
+		t.Errorf("or = %+v", or)
+	}
+
+	// {c, s} = a + b splits the sum.
+	labels := gateLabels(clouds[1].Logic())
+	if !slices.Equal(labels, []string{"+", "split"}) {
+		t.Errorf("concat target gates = %q", labels)
+	}
+	var outs []string
+	for _, p := range clouds[1].Logic().Ports {
+		if p.Dir == Out {
+			outs = append(outs, p.Name)
+		}
+	}
+	if !slices.Equal(outs, []string{"c", "s"}) {
+		t.Errorf("concat outputs = %q", outs)
+	}
+
+	// The loop is one box from a (and n) to n.
+	if !slices.Contains(gateLabels(clouds[2].Logic()), "for") {
+		t.Errorf("loop gates = %q", gateLabels(clouds[2].Logic()))
+	}
+}
