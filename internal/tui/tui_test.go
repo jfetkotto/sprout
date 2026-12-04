@@ -33,18 +33,17 @@ func newModelWith(t *testing.T, cfg config.Config) *Model {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Loading.WaitForKey = false
 	m := New(design.Options{}, cfg)
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
 	m.Update(loadedMsg{res: res, tree: hier.Build(res.Design)})
 	return m
 }
 
-// browsing is the default configuration without the wait for a key after
-// loading, for tests that go straight to the browser.
-func browsing() config.Config {
+// whimsical is the default configuration with whimsical_loading on: the
+// scene on the loading screen, and a key to go on to the browser.
+func whimsical() config.Config {
 	cfg := config.Default()
-	cfg.Loading.WaitForKey = false
+	cfg.Loading.WhimsicalLoading = true
 	return cfg
 }
 
@@ -363,7 +362,7 @@ func TestEscClearsHighlights(t *testing.T) {
 	}
 }
 
-func TestWaitForKey(t *testing.T) {
+func TestWhimsicalWaitsForKey(t *testing.T) {
 	res, err := design.Load(context.Background(), design.Options{
 		Filelists: []string{filepath.Join("..", "design", "testdata", "lists", "top.f")},
 	})
@@ -372,15 +371,16 @@ func TestWaitForKey(t *testing.T) {
 	}
 	loaded := loadedMsg{res: res, tree: hier.Build(res.Design)}
 
-	// With wait_for_key off the design shows as soon as it has loaded.
-	m := New(design.Options{}, browsing())
+	// By default the design shows as soon as it has loaded.
+	m := New(design.Options{}, config.Default())
 	m.Update(loaded)
 	if m.loading {
-		t.Fatal("design not shown at once with wait_for_key off")
+		t.Fatal("design not shown at once by default")
 	}
 
-	// By default the loading screen stays, however long, until a key.
-	m = New(design.Options{}, config.Default())
+	// With whimsical_loading the loading screen stays, however long, until
+	// a key.
+	m = New(design.Options{}, whimsical())
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
 	m.Update(loaded)
 	for range 200 {
@@ -403,7 +403,7 @@ func TestWaitForKey(t *testing.T) {
 	}
 
 	// A key before the design has loaded shows it as soon as it has.
-	m = New(design.Options{}, config.Default())
+	m = New(design.Options{}, whimsical())
 	m.Update(press("j"))
 	if !m.loading {
 		t.Fatal("a key before loading should not end the loading")
@@ -415,7 +415,7 @@ func TestWaitForKey(t *testing.T) {
 
 	// q and esc quit while waiting.
 	for _, k := range []string{"esc", "q"} {
-		m = New(design.Options{}, config.Default())
+		m = New(design.Options{}, whimsical())
 		m.Update(loaded)
 		if _, cmd := m.Update(press(k)); !isQuit(cmd) {
 			t.Errorf("%s should quit while waiting for a key", k)
@@ -423,7 +423,7 @@ func TestWaitForKey(t *testing.T) {
 	}
 
 	// A load error is not held back.
-	m = New(design.Options{}, config.Default())
+	m = New(design.Options{}, whimsical())
 	if _, cmd := m.Update(loadedMsg{err: errors.New("boom")}); !isQuit(cmd) {
 		t.Error("a load error should quit at once")
 	}
@@ -431,14 +431,18 @@ func TestWaitForKey(t *testing.T) {
 
 func TestLoadingViewCentred(t *testing.T) {
 	for _, c := range []struct {
-		w, h int
-		tree bool
+		w, h      int
+		whimsical bool
+		tree      bool
 	}{
-		{80, 24, true},  // room for the tree
-		{80, 10, false}, // too short: the text alone
-		{30, 24, false}, // too narrow
+		{80, 24, false, false}, // by default: the text alone
+		{80, 24, true, true},   // room for the tree
+		{80, 10, true, false},  // too short: the text alone
+		{30, 24, true, false},  // too narrow
 	} {
-		m := New(design.Options{Tops: []string{"soc_top"}}, config.Default())
+		cfg := config.Default()
+		cfg.Loading.WhimsicalLoading = c.whimsical
+		m := New(design.Options{Tops: []string{"soc_top"}}, cfg)
 		m.Update(tea.WindowSizeMsg{Width: c.w, Height: c.h})
 		m.spin = 99 // fully grown, so the tree's rows are not blank
 		lines := strings.Split(ansi.Strip(m.View().Content), "\n")
@@ -627,7 +631,6 @@ func TestStartHidden(t *testing.T) {
 func TestConfiguredInfoWidth(t *testing.T) {
 	cfg := config.Default()
 	cfg.Layout.InfoWidth = 30
-	cfg.Loading.WaitForKey = false
 	m := New(design.Options{}, cfg)
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
 	if tr, d := m.panes(); tr != 69 || d != 30 {
@@ -756,7 +759,7 @@ func TestRegistersInInfoPane(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := New(design.Options{}, browsing())
+	m := New(design.Options{}, config.Default())
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	m.Update(loadedMsg{res: res, tree: hier.Build(res.Design)})
 	if all := strings.Join(screen(m), "\n"); strings.Contains(all, "registers") {
@@ -783,7 +786,7 @@ func regsModel(t *testing.T) *Model {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := New(design.Options{}, browsing())
+	m := New(design.Options{}, config.Default())
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 9}) // 8 rows above the status line
 	m.Update(loadedMsg{res: res, tree: hier.Build(res.Design)})
 	keys(m, "j")
