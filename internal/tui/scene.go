@@ -7,9 +7,9 @@ import (
 )
 
 // The loading screen's scene: the growing tree, with a sun rising behind it
-// on the right, birds flapping across the sky and a cloud drifting by. Like
+// on the right, birds flapping across the sky and clouds drifting by. Like
 // the tree it is pixel art, two pixels to a terminal cell; the tree is in
-// front, then the birds, then the cloud, which passes over the sun.
+// front, then the birds, then the clouds, which pass over the sun.
 
 const (
 	pxSun pixel = pxGround + 1 + iota
@@ -43,7 +43,7 @@ func sceneAt(x, y, t, w int) pixel {
 	if birdAt(x, y, t, w) {
 		return pxBird
 	}
-	if cloudAt(x, y, t, w) {
+	if cloudsAt(x, y, t, w) {
 		return pxCloud
 	}
 	if w >= treeW+sunRoom {
@@ -113,27 +113,60 @@ func birdAt(x, y, t, w int) bool {
 	return false
 }
 
-// cloud is the cloud's shape, a pixel to a character.
-var cloud = []string{
-	"   ####   ",
-	" ######## ",
-	"##########",
-}
-
-const (
-	cloudY     = 2    // its top row
-	cloudSpeed = 0.15 // pixels a frame: slower than any bird
+// A cloud's shape is drawn a pixel to a character, '#' for cloud.
+var (
+	smallCloud = []string{
+		" ### ",
+		"#####",
+	}
+	mediumCloud = []string{
+		"   ####   ",
+		" ######## ",
+		"##########",
+	}
+	largeCloud = []string{
+		"     ####      ",
+		"  ########  ## ",
+		" ##############",
+		"###############",
+	}
 )
 
-// cloudAt reports whether the cloud covers (x, y) at frame t. It drifts left
-// to right, off one side and back on the other, starting near the left so
-// it is in view from the first frame.
-func cloudAt(x, y, t, w int) bool {
-	cw := len(cloud[0])
+// clouds drift left to right, each with its own shape, height and speed.
+// The small one is high and slow, as if far away, and the large one lower
+// and faster, as if near. start is where each begins, as a fraction of the
+// scene's width, so they are spread out and in view from the first frame.
+// Add a cloud to the list for another in the sky.
+var clouds = []struct {
+	shape []string
+	y     int
+	start float64
+	speed float64 // pixels a frame: slower than any bird
+}{
+	{smallCloud, 0, 0.62, 0.08},
+	{mediumCloud, 2, 0.12, 0.15},
+	{largeCloud, 6, 0.30, 0.22},
+}
+
+// cloudAt reports whether cloud i covers (x, y) at frame t. It goes off one
+// side and comes back on the other.
+func cloudAt(i, x, y, t, w int) bool {
+	c := clouds[i]
+	cw := len(c.shape[0])
 	span := float64(w + cw)
-	cx := int(math.Mod(float64(w/5+cw)+float64(t)*cloudSpeed, span)) - cw
-	dx, dy := x-cx, y-cloudY
-	return dy >= 0 && dy < len(cloud) && dx >= 0 && dx < cw && cloud[dy][dx] == '#'
+	cx := int(math.Mod(c.start*float64(w)+float64(cw)+float64(t)*c.speed, span)) - cw
+	dx, dy := x-cx, y-c.y
+	return dy >= 0 && dy < len(c.shape) && dx >= 0 && dx < cw && c.shape[dy][dx] == '#'
+}
+
+// cloudsAt reports whether any cloud covers (x, y) at frame t.
+func cloudsAt(x, y, t, w int) bool {
+	for i := range clouds {
+		if cloudAt(i, x, y, t, w) {
+			return true
+		}
+	}
+	return false
 }
 
 // renderScene draws frame t of the scene, w pixels (columns) wide.
