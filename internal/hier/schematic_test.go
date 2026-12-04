@@ -51,20 +51,20 @@ func TestSchematic(t *testing.T) {
 		t.Errorf("limit, hit = %+v, %+v", s.Ports[3], s.Ports[4])
 	}
 
-	// count has next-state logic, as it adds and has an enable.
+	// count has always_ff logic, as it adds and has an enable.
 	count := cellNamed(s, CellFlop, "count")
 	if count == nil || count.Bits != 8 {
 		t.Fatalf("count flop = %+v", count)
 	}
 	in := pinNets(count.In)
-	if !slices.Equal(in["D"], []string{"count next"}) || !slices.Equal(in[">"], []string{"clk"}) ||
+	if !slices.Equal(in["D"], []string{"count D"}) || !slices.Equal(in[">"], []string{"clk"}) ||
 		!slices.Equal(in["R"], []string{"rst_n"}) || !count.In[1].Clock {
 		t.Errorf("count pins = %+v", count.In)
 	}
-	next := cellNamed(s, CellLogic, "next state")
+	next := cellNamed(s, CellLogic, "always_ff logic")
 	if next == nil || !slices.Equal(pinNets(next.In)["en"], []string{"en"}) ||
 		!slices.Equal(pinNets(next.In)["count"], []string{"count"}) {
-		t.Fatalf("next state = %+v", next)
+		t.Fatalf("always_ff logic = %+v", next)
 	}
 	if _, ok := pinNets(next.In)["rst_n"]; ok {
 		t.Error("the asynchronous reset should go to R, not the logic")
@@ -139,16 +139,16 @@ func TestLogic(t *testing.T) {
 		t.Errorf("assign source lines %d-%d", from, to)
 	}
 
-	// count's next state leaves out the reset branch: count + 1, chosen
+	// count's always_ff logic leaves out the reset branch: count + 1, chosen
 	// by en.
-	next := cellNamed(s, CellLogic, "next state")
+	next := cellNamed(s, CellLogic, "always_ff logic")
 	labels := gateLabels(next.Logic())
 	slices.Sort(labels)
 	if !slices.Equal(labels, []string{"+", "1'b1", "mux"}) {
-		t.Errorf("next state gates = %q", labels)
+		t.Errorf("always_ff logic gates = %q", labels)
 	}
 	if from, to := next.SourceLines(); from != 12 || to != 14 {
-		t.Errorf("next state source lines %d-%d", from, to)
+		t.Errorf("always_ff logic source lines %d-%d", from, to)
 	}
 
 	// Only logic has gates.
