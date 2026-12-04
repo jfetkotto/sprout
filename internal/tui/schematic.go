@@ -791,19 +791,17 @@ func (m *Model) sourceSection(c *hier.Cell, w int) []string {
 	return append(out, m.sourceLines(file, from, to)...)
 }
 
-// sourceRange is the lines of a logic cell's source: its statements, then
-// the closing keywords that follow them. from is 0 if the file cannot be
-// read.
+// sourceRange is the lines of a logic cell's source, from its first line
+// to the one that closes it. The syntax tree records only where each
+// statement starts, so the end is found in the text. from is 0 if the file
+// cannot be read.
 func (m *Model) sourceRange(c *hier.Cell, file string) (from, to int) {
 	lines := m.fileLines(file)
 	from, to = c.SourceLines()
 	if from < 1 || from > len(lines) {
 		return 0, 0
 	}
-	for to < len(lines) && closing(lines[to]) {
-		to++
-	}
-	return from, min(to, len(lines))
+	return from, max(to, min(blockEnd(lines, from), len(lines)))
 }
 
 // sourceLines is lines from to to of a file, numbered and coloured.
@@ -819,20 +817,6 @@ func (m *Model) sourceLines(file string, from, to int) []string {
 		out = append(out, num+m.highlight(strings.ReplaceAll(lines[i-1], "\t", "  ")))
 	}
 	return out
-}
-
-// closing reports whether a line holds only a closing keyword, such as
-// "end" or "endcase : label".
-func closing(line string) bool {
-	f := strings.Fields(line)
-	if len(f) == 0 {
-		return false
-	}
-	switch f[0] {
-	case "end", "endcase", "join", "join_any", "join_none", "end;":
-		return true
-	}
-	return false
 }
 
 // fileLines reads a source file, once.
