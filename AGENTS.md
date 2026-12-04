@@ -63,4 +63,7 @@ go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 ```
 
 staticcheck 2026.2.1 cannot read packages built by a newer Go toolchain,
-hence the `GOTOOLCHAIN` pin; CI gets Go 1.26 from `go.mod`.
+hence the `GOTOOLCHAIN` pin. CI runs the newest Go 1.26 patch release
+(`go-version: "1.26.x"`), so govulncheck there sees the standard library's
+security fixes; `go.mod`'s `go 1.26.0` is only the oldest Go that builds
+sprout.
