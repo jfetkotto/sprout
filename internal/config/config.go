@@ -55,10 +55,10 @@ type Layout struct {
 
 // Loading sets up the loading screen.
 type Loading struct {
-	// FullGrow keeps the loading screen up until its tree has finished
-	// growing, even when the design loads sooner, as the --grow flag does.
-	// Any key but q and esc skips the wait.
-	FullGrow bool `yaml:"full_grow"`
+	// WaitForKey keeps the loading screen up once the design has loaded,
+	// until a key is pressed (q and esc quit instead). Off, the browser
+	// opens as soon as the design is ready.
+	WaitForKey bool `yaml:"wait_for_key"`
 }
 
 // Config is the whole configuration file.
@@ -93,7 +93,7 @@ func Default() Config {
 		SkySun:     "#f9e2af",
 		SkyRays:    "#fab387",
 		SkyBird:    "#9399b2",
-	}, Layout: Layout{ShowInfo: true}}
+	}, Layout: Layout{ShowInfo: true}, Loading: Loading{WaitForKey: true}}
 }
 
 // DefaultPath is $XDG_CONFIG_HOME/sprout/config.yaml, or
