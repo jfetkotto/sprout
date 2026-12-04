@@ -199,7 +199,6 @@ func (m *Model) loadingKey(k tea.KeyPressMsg) tea.Cmd {
 func (m *Model) finishLoading(msg loadedMsg) {
 	m.loaded = nil
 	m.setTree(msg.tree)
-	m.say("Press space for the list of keys", false)
 	m.files = len(msg.res.Files)
 	m.errCount, m.warnings = msg.res.Counts()
 	m.loadTime = msg.took

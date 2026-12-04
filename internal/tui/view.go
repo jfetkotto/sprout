@@ -399,6 +399,10 @@ func relPath(p string) string {
 	return p
 }
 
+// helpHint is shown at the right of the status line, for anyone who does
+// not know the keys.
+const helpHint = "Press <space> for help"
+
 func (m *Model) statusLine() string {
 	st := m.st.status
 	if m.searching {
@@ -447,6 +451,11 @@ func (m *Model) statusLine() string {
 		right = append(right, st.Render(fmt.Sprintf("%d/%d", m.cursor+1, len(m.rows))))
 	}
 	r := strings.Join(right, st.Render("  ")) + st.Render(" ")
+	// The hint comes last, and only when it fits beside the whole of the
+	// left side: the path or message matters more.
+	if hint := m.st.status.Faint(true).Render(helpHint); ansi.StringWidth(left)+ansi.StringWidth(hint)+ansi.StringWidth(r)+2 <= m.width {
+		r = strings.TrimSuffix(r, st.Render(" ")) + st.Render("  ") + hint + st.Render(" ")
+	}
 
 	space := m.width - ansi.StringWidth(r)
 	left = fit(left, max(space, 0))

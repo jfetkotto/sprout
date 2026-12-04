@@ -395,11 +395,11 @@ func TestWhimsicalWaitsForKey(t *testing.T) {
 			t.Errorf("waiting view lacks %q:\n%s", want, out)
 		}
 	}
-	if _, cmd := m.Update(press("x")); isQuit(cmd) || m.loading || len(m.rows) == 0 {
+	if _, cmd := m.Update(press("j")); isQuit(cmd) || m.loading || len(m.rows) == 0 {
 		t.Error("a key should go on to the browser")
 	}
-	if m.cursor != 0 || m.msg != "Press space for the list of keys" {
-		t.Errorf("the key that starts the browser should not act in it: cursor %d, msg %q", m.cursor, m.msg)
+	if m.cursor != 0 {
+		t.Errorf("the key that starts the browser should not act in it: cursor %d", m.cursor)
 	}
 
 	// A key before the design has loaded shows it as soon as it has.
@@ -743,17 +743,6 @@ func TestHelpLayouts(t *testing.T) {
 	}
 }
 
-func TestHelpHint(t *testing.T) {
-	m := newModel(t)
-	if !strings.Contains(m.msg, "space") {
-		t.Errorf("no hint about the help after loading: %q", m.msg)
-	}
-	keys(m, "j")
-	if m.msg != "" {
-		t.Errorf("hint should go with the first key: %q", m.msg)
-	}
-}
-
 func TestRegistersInInfoPane(t *testing.T) {
 	res, err := design.Load(context.Background(), design.Options{
 		Files: []string{filepath.Join("..", "hier", "testdata", "regs.sv")},
@@ -967,5 +956,24 @@ func TestTinyTerminal(t *testing.T) {
 		if out := m.View().Content; out == "" {
 			t.Errorf("height %d: empty view", h)
 		}
+	}
+}
+
+func TestHelpHint(t *testing.T) {
+	m := newModel(t)
+	line := ansi.Strip(m.statusLine())
+	if !strings.HasSuffix(line, helpHint+" ") || ansi.StringWidth(line) != 100 {
+		t.Errorf("status line %q", line)
+	}
+	// It makes way for the path on a narrow terminal.
+	m.Update(tea.WindowSizeMsg{Width: 30, Height: 20})
+	if line := ansi.Strip(m.statusLine()); strings.Contains(line, "Press") {
+		t.Errorf("narrow status line %q", line)
+	}
+	// And in the schematic.
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
+	keys(m, "gs")
+	if line := ansi.Strip(m.statusLine()); !strings.HasSuffix(line, helpHint+" ") {
+		t.Errorf("schematic status line %q", line)
 	}
 }
