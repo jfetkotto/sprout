@@ -49,7 +49,11 @@ func (m *Model) loadingView() string {
 	if len(m.opts.Filelists) > 0 {
 		from = " from " + strings.Join(m.opts.Filelists, ", ")
 	}
-	line := m.st.title.Render(spinner[m.spin%len(spinner)]) + " Elaborating " + what + from + m.st.label.Render("  (q to quit)")
+	verb := " Elaborating "
+	if m.loaded != nil {
+		verb = " Elaborated " // waiting for the tree (--grow)
+	}
+	line := m.st.title.Render(spinner[m.spin%len(spinner)]) + verb + what + from + m.st.label.Render("  (q to quit)")
 	if m.width == 0 || m.height == 0 {
 		// No window size yet: there is nothing to centre in.
 		return "\n  " + line + "\n"
@@ -121,7 +125,9 @@ func (m *Model) browserView() string {
 			if i < len(info) {
 				d = info[i]
 			}
-			b.WriteString(sep + " " + fit(d, infoW-1))
+			b.WriteString(sep)
+			b.WriteByte(' ')
+			b.WriteString(fit(d, infoW-1))
 		}
 		b.WriteByte('\n')
 	}

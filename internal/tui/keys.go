@@ -188,9 +188,10 @@ func (m *Model) mouse(msg tea.Msg) {
 		case tea.MouseClickMsg:
 			m.help = false
 		case tea.MouseWheelMsg:
-			if msg.Button == tea.MouseWheelUp {
+			switch msg.Button {
+			case tea.MouseWheelUp:
 				m.helpOffset--
-			} else if msg.Button == tea.MouseWheelDown {
+			case tea.MouseWheelDown:
 				m.helpOffset++
 			}
 		}
