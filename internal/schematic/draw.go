@@ -116,6 +116,11 @@ func (c *canvas) inkWires() {
 			all |= b
 		}
 		r := wireGlyphs[all]
+		ids := make([]int, 0, len(nets))
+		for id := range nets {
+			ids = append(ids, id)
+		}
+		slices.Sort(ids)
 		if len(nets) > 1 {
 			r = '┼'
 			if all&(armU|armD) == 0 {
@@ -127,7 +132,11 @@ func (c *canvas) inkWires() {
 		if r == 0 {
 			continue
 		}
-		c.grid[i/c.w][i%c.w] = Glyph{R: r, Class: Wire}
+		g := Glyph{R: r, Class: Wire, Net: ids[0] + 1}
+		if len(ids) > 1 {
+			g.Net2 = ids[1] + 1
+		}
+		c.grid[i/c.w][i%c.w] = g
 	}
 }
 
@@ -368,16 +377,58 @@ func (l *layout) draw() *Drawing {
 
 	// The objects, on top.
 	d := &Drawing{W: w, H: h, grid: cv.grid}
+	objOf := map[*node]int{}
 	for _, layer := range l.layers {
 		for _, n := range layer {
 			if n.kind == nodeDummy {
 				continue
 			}
 			d.Objects = append(d.Objects, Object{Port: n.port, Cell: n.cell, X: n.x, Y: n.y, W: n.w, H: n.h})
+			objOf[n] = len(d.Objects) - 1
 			n.draw(cv, n.x, n.y, len(d.Objects))
+			markPins(cv, n)
 		}
 	}
+	for _, name := range l.names {
+		nt := l.nets[name]
+		dn := Net{Name: name}
+		for _, s := range nt.sources {
+			dn.Drivers = append(dn.Drivers, end(objOf[s.n], s, true))
+		}
+		for _, k := range nt.sinks {
+			dn.Loads = append(dn.Loads, end(objOf[k.n], k, false))
+		}
+		d.Nets = append(d.Nets, dn)
+	}
 	return d
+}
+
+func end(obj int, t term, out bool) End {
+	if t.n.port != nil {
+		return End{Obj: obj, Out: out}
+	}
+	return End{Obj: obj, Pin: t.pin, Out: out}
+}
+
+// markPins marks the glyphs of each pin of a cell, its edge and its name,
+// so a click on them can follow the pin's signal.
+func markPins(c *canvas, n *node) {
+	if n.cell == nil {
+		return
+	}
+	mark := func(x0, x1, y, pin int) {
+		for x := x0; x <= x1; x++ {
+			if x >= 0 && y >= 0 && x < c.w && y < c.h {
+				c.grid[y][x].Pin = pin
+			}
+		}
+	}
+	for i, p := range n.in {
+		mark(n.x, n.x+runes(n.cell.In[i].Name), n.y+p.dy, i+1)
+	}
+	for i, p := range n.out {
+		mark(n.x+p.dx-runes(n.cell.Out[i].Name), n.x+p.dx, n.y+p.dy, -(i + 1))
+	}
 }
 
 // trackOrder orders the nets needing tracks in a channel, left to right: a

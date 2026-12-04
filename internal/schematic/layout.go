@@ -40,6 +40,28 @@ type Glyph struct {
 	Class Class
 	// Obj is the object the glyph belongs to, plus one; 0 for none.
 	Obj int
+	// Net is the net a wire glyph carries, plus one, and Net2 the second
+	// where two cross; 0 for none.
+	Net, Net2 int
+	// Pin is the pin a glyph of a cell's pin name or edge is part of: k+1
+	// for input k, -(k+1) for output k, and 0 for none.
+	Pin int
+}
+
+// Net is one signal of the drawing, with the objects it joins.
+type Net struct {
+	Name string
+	// Drivers are where it comes from: an input port, or a cell's output.
+	// Loads are where it goes: a cell's input, or an output port.
+	Drivers, Loads []End
+}
+
+// End is one object a net joins: object Obj, through its pin Pin (an index
+// into the cell's In or Out, as Out says); a port's Pin is 0.
+type End struct {
+	Obj int
+	Pin int
+	Out bool
 }
 
 // Object is a port or cell as drawn.
@@ -57,6 +79,30 @@ type Drawing struct {
 	// Objects are the ports and cells, column by column from the left, and
 	// top to bottom within a column.
 	Objects []Object
+	// Nets are the signals, indexed as Glyph.Net counts them.
+	Nets []Net
+}
+
+// NetNamed returns the index of the net called name, or -1.
+func (d *Drawing) NetNamed(name string) int {
+	for i, n := range d.Nets {
+		if n.Name == name {
+			return i
+		}
+	}
+	return -1
+}
+
+// NetsAt returns the nets of the wire at (x, y).
+func (d *Drawing) NetsAt(x, y int) []int {
+	g := d.At(x, y)
+	var out []int
+	for _, n := range []int{g.Net, g.Net2} {
+		if n > 0 {
+			out = append(out, n-1)
+		}
+	}
+	return out
 }
 
 // At returns the glyph at (x, y), a blank one off the drawing.

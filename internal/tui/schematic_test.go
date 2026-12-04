@@ -176,12 +176,22 @@ func TestSchematicPan(t *testing.T) {
 
 func TestSchematicMouse(t *testing.T) {
 	m := schModel(t, 50, 12)
-	o := m.drawing().Objects[0]
-	click := tea.MouseClickMsg{X: o.X, Y: o.Y, Button: tea.MouseLeft}
-	m.Update(click)
-	m.Update(tea.MouseReleaseMsg{X: o.X, Y: o.Y, Button: tea.MouseLeft})
-	if m.sch.sel != 0 {
-		t.Errorf("click selected %d", m.sch.sel)
+	// A click on the body of a cell (not a pin) selects it.
+	cell := -1
+	for i, o := range m.drawing().Objects {
+		if o.Cell != nil && o.X+1 < 30 && o.Y+1 < 10 {
+			cell = i
+			break
+		}
+	}
+	if cell < 0 {
+		t.Fatal("no cell in view")
+	}
+	o := m.drawing().Objects[cell]
+	m.Update(tea.MouseClickMsg{X: o.X + 1, Y: o.Y + 1, Button: tea.MouseLeft})
+	m.Update(tea.MouseReleaseMsg{X: o.X + 1, Y: o.Y + 1, Button: tea.MouseLeft})
+	if m.sch.sel != cell {
+		t.Errorf("click selected %d, want %d", m.sch.sel, cell)
 	}
 	// The wheel scrolls; with shift, sideways.
 	m.Update(tea.MouseWheelMsg{X: 5, Y: 5, Button: tea.MouseWheelDown})
@@ -242,5 +252,136 @@ func TestClickSchematicTab(t *testing.T) {
 	m.Update(tea.MouseClickMsg{X: x, Y: 19, Button: tea.MouseLeft})
 	if m.win != schematicWin || m.sch.node != m.current() {
 		t.Errorf("click on the Schematic tab: window %d", m.win)
+	}
+}
+
+// objectNamed returns the index of the cell or port called name.
+func objectNamed(t *testing.T, m *Model, name string) int {
+	t.Helper()
+	for i, o := range m.drawing().Objects {
+		if o.Cell != nil && o.Cell.Name == name || o.Port != nil && o.Port.Name == name {
+			return i
+		}
+	}
+	t.Fatalf("no object %s", name)
+	return -1
+}
+
+// clickPin clicks pin (as Glyph.Pin counts it) of the object called name,
+// or the object itself for a port with pin 0, scrolling it into view first.
+func clickPin(t *testing.T, m *Model, name string, pin int) {
+	t.Helper()
+	i := objectNamed(t, m, name)
+	m.selectObject(i)
+	m.sch.sel = -1
+	d := m.drawing()
+	o := d.Objects[i]
+	for y := o.Y; y < o.Y+o.H; y++ {
+		for x := o.X; x < o.X+o.W; x++ {
+			if g := d.At(x, y); g.Pin == pin && (pin != 0 || g.Class != 0) {
+				m.Update(tea.MouseClickMsg{X: x - m.sch.x, Y: y - m.sch.y, Button: tea.MouseLeft})
+				m.Update(tea.MouseReleaseMsg{X: x - m.sch.x, Y: y - m.sch.y, Button: tea.MouseLeft})
+				return
+			}
+		}
+	}
+	t.Fatalf("no pin %d on %s", pin, name)
+}
+
+func selectedName(m *Model) string {
+	o := m.selectedObject()
+	switch {
+	case o == nil:
+		return ""
+	case o.Port != nil:
+		return "port " + o.Port.Name
+	}
+	return o.Cell.Name
+}
+
+func TestClickWire(t *testing.T) {
+	m := schModel(t, 200, 40)
+	d := m.drawing()
+	// Find a glyph of the net hit and click it.
+	ni := d.NetNamed("hit")
+	for y := range d.H {
+		for x := range d.W {
+			if g := d.At(x, y); g.Class != 0 && g.Net == ni+1 && g.Net2 == 0 && x < 120 {
+				m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+				if m.sch.net != ni || m.sch.sel != -1 {
+					t.Fatalf("click on hit's wire: net %d, sel %d", m.sch.net, m.sch.sel)
+				}
+				info := strings.Join(m.infoLines(60), "\n")
+				for _, want := range []string{"hit", "driver", "assign.hit", "loads", "port hit"} {
+					if !strings.Contains(info, want) {
+						t.Errorf("net info lacks %q:\n%s", want, info)
+					}
+				}
+				// It is drawn highlighted.
+				if !strings.Contains(m.schRow(y, 120), "\x1b[") {
+					t.Error("no styling on the highlighted row")
+				}
+				keys(m, "<esc>")
+				if m.sch.net != -1 {
+					t.Error("esc should clear the net")
+				}
+				return
+			}
+		}
+	}
+	t.Fatal("no wire for hit")
+}
+
+func TestFollowWithinDrawing(t *testing.T) {
+	m := schModel(t, 200, 40)
+	// held's D comes from count's Q.
+	clickPin(t, m, "held", 1)
+	if selectedName(m) != "count" || m.drawing().Nets[m.sch.net].Name != "count" {
+		t.Errorf("D of held: selected %q, net %d", selectedName(m), m.sch.net)
+	}
+	// count's Q goes to several places, one after another.
+	clickPin(t, m, "count", -1)
+	first := selectedName(m)
+	clickPin(t, m, "count", -1)
+	second := selectedName(m)
+	if first == "" || first == second {
+		t.Errorf("Q of count: %q then %q", first, second)
+	}
+	// ] and [ do the same from the keyboard.
+	keys(m, "]")
+	if selectedName(m) == second {
+		t.Error("] did not move on")
+	}
+	keys(m, "[")
+	if selectedName(m) != "count" {
+		t.Errorf("[ selected %q, want count", selectedName(m))
+	}
+}
+
+func TestFollowAcrossHierarchy(t *testing.T) {
+	m := schModel(t, 200, 40)
+	// u_buf's a pin goes down to its port a.
+	clickPin(t, m, "u_buf", 1)
+	if m.sch.node.Path != "sch_top.u_buf" || selectedName(m) != "port a" {
+		t.Fatalf("down: in %s on %q", m.sch.node.Path, selectedName(m))
+	}
+	if m.current().Path != "sch_top.u_buf" {
+		t.Error("the hierarchy should follow")
+	}
+	// Port a goes back up, to what drives a there: held.
+	clickPin(t, m, "a", 0)
+	if m.sch.node.Path != "sch_top" || selectedName(m) != "held" {
+		t.Errorf("up: in %s on %q", m.sch.node.Path, selectedName(m))
+	}
+	// An output port goes up to the loads: u_buf's y drives the top's shown.
+	clickPin(t, m, "u_buf", -1)
+	clickPin(t, m, "y", 0)
+	if selectedName(m) != "port shown" {
+		t.Errorf("up from y: on %q", selectedName(m))
+	}
+	// A port of the top has nowhere to go.
+	clickPin(t, m, "clk", 0)
+	if !m.msgError || m.sch.node.Path != "sch_top" {
+		t.Errorf("top port: %q", m.msg)
 	}
 }
