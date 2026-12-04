@@ -1,0 +1,113 @@
+# sprout
+
+**S**tructural **P**arser for **R**TL **O**rganization and **U**PF **T**opology.
+
+sprout browses the elaborated instance hierarchy of a SystemVerilog design
+in the terminal, with vim keys. It uses [svparse v2](https://github.com/jfetkotto/svparse)
+for full elaboration: parameters are resolved, generate loops and ifs are
+unrolled, and interfaces show up as instances. Power intent from UPF is
+planned; a browser-based GUI (`sprout gui`) is reserved but not built yet.
+
+## Usage
+
+```sh
+sprout -f filelists/soc.f --top soc_top
+```
+
+| Flag | Meaning |
+|---|---|
+| `-f listfile` | read a file list: sources, nested `-f` lists, `+incdir+` and `+define+`; paths are relative to the list (repeatable) |
+| `--top module` | elaborate this module as a root (repeatable); by default every module nothing instantiates |
+| `-I dir` | add an include directory (repeatable) |
+| `-D name[=value]` | define a macro (repeatable); overrides `+define+` in lists |
+| `--config file` | settings file (default `~/.config/sprout/config.yaml`) |
+
+Source files can also be named directly after the flags. `sprout version`
+prints the version.
+
+The design loads in the background behind a spinner (about a second for 16,000
+files). svparse is error-tolerant, so a design with errors still shows
+whatever elaborated; the status bar counts errors (`E`) and warnings (`W`).
+
+## Keys
+
+| Key | Action |
+|---|---|
+| `j` `k`, arrows | down, up (`5j` moves five) |
+| `l`, `→`, `enter` | open a node; on an open node, step into it |
+| `h`, `←` | close a node; on a closed node or leaf, go to the parent |
+| `gg`, `G` | first row, last row (`12G` or `12gg` goes to row 12) |
+| `ctrl-d` `ctrl-u` | half page down, up |
+| `ctrl-f` `ctrl-b` | page down, up |
+| `ctrl-e` `ctrl-y` | scroll the view one row |
+| `H` `M` `L` | top, middle, bottom of the screen |
+| `zo` `zc` `za` | open, close, toggle (`zc` on a leaf closes its parent) |
+| `zO` | open everything below the node |
+| `zR` `zM` | open all, close all |
+| `zz` `zt` `zb` | scroll the node to the middle, top, bottom |
+| `/` `?` | search forward, backward |
+| `n` `N` | next, previous match (wraps at either end) |
+| `*` `#` | search for the module under the cursor: its other instances |
+| `esc` | clear the message, or cancel the search prompt |
+| `q`, `ctrl-c` | quit |
+
+A search looks through the whole tree, not only the open part, and opens
+whatever it needs to show a match. It matches instance names and module
+names; a query with a `.` matches full hierarchical paths instead
+(`/g_core[1].u_alu`). As in vim it is case-insensitive unless the query has a
+capital letter. In the prompt, `ctrl-u` clears it and `ctrl-w` deletes a word.
+A bare `/` then `enter` repeats the last search.
+
+The right-hand pane, on terminals at least 80 columns wide, shows the node's
+path, module, where it is instantiated and defined, and its parameters.
+Parameters set by the instantiation are marked `*`.
+
+## Colours
+
+`~/.config/sprout/config.yaml` (or `$XDG_CONFIG_HOME/sprout/config.yaml`) sets
+the colours. Every key is optional; these are the defaults:
+
+```yaml
+theme:
+  instance: "#89b4fa"     # instance names
+  module: "#a6adc8"       # (module names)
+  block: "#f9e2af"        # generate blocks
+  param: "#94e2d5"        # parameter values
+  selected_fg: "#1e1e2e"  # the cursor row
+  selected_bg: "#89b4fa"
+  match: "#f38ba8"        # search matches
+  status_fg: "#cdd6f4"    # the status bar
+  status_bg: "#313244"
+  border: "#45475a"       # the pane divider
+  guide: "#585b70"        # tree lines
+  label: "#7f849c"        # labels and fold markers
+  error: "#f38ba8"        # error count and messages
+  warning: "#fab387"      # warning count
+```
+
+A colour is `#rrggbb`, `#rgb` or an ANSI colour number (`0` to `255`). An
+unknown key or a value that is not a colour is an error, so a typo is not
+silently ignored.
+
+## Layout
+
+| Package | Role |
+|---|---|
+| `internal/cli` | command line |
+| `internal/design` | file lists, parsing and elaboration through svparse's public packages |
+| `internal/hier` | sprout's own hierarchy model, independent of svparse types; UPF data will attach here |
+| `internal/config` | `config.yaml` |
+| `internal/tui` | the bubbletea browser |
+| `internal/gui` | the future web browser interface (a stub) |
+
+## Development
+
+```sh
+go build ./... && go vet ./... && go test -race ./... && test -z "$(gofmt -l .)"
+go run . -f ../minisoc/filelists/soc.f --top soc_top    # small hand-written SoC
+go run . -f ../demosoc/filelists/soc.f --top soc_top    # 69,000-instance stress test
+```
+
+## License
+
+BSD 3-Clause. See [LICENSE](LICENSE).

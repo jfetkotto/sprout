@@ -1,0 +1,30 @@
+version: 2
+
+project_name: sprout
+
+builds:
+  - main: .
+    binary: sprout
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    # Intel Macs are out of support; Apple Silicon uses darwin_arm64.
+    ignore:
+      - goos: darwin
+        goarch: amd64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X github.com/jfetkotto/sprout/internal/version.version={{ .Tag }}
+
+archives:
+  - formats: [tar.gz]
+    name_template: "sprout_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+release:
+  prerelease: auto
