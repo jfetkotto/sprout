@@ -21,8 +21,10 @@ type Register struct {
 	Port bool
 	// Clock is the signal of the first edge in the process's event list,
 	// such as "clk" for always_ff @(posedge clk or negedge rst_n); empty
-	// when it is not a plain name.
+	// when it is not a plain name. Edge is that edge: "posedge", "negedge"
+	// or "edge" (either, LRM 9.4.2).
 	Clock string
+	Edge  string
 	// Line (1-based) is where the register is declared.
 	Line int
 }
@@ -60,7 +62,7 @@ func findRegisters(e *elab.Node, model *sema.Model) []Register {
 			body = c.Body
 		}
 	}
-	found := &regsFound{clocks: map[*sema.Symbol]string{}}
+	found := &regsFound{clocks: map[*sema.Symbol]clock{}}
 	f := &regFinder{scope: e.Scope, found: found}
 	for _, d := range body {
 		ast.Walk(f, d)
@@ -71,7 +73,8 @@ func findRegisters(e *elab.Node, model *sema.Model) []Register {
 	inst := model.NewInstance(e.Env)
 	out := make([]Register, 0, len(found.syms))
 	for _, sym := range found.syms {
-		r := Register{Name: sym.Name, Port: sym.Kind == sema.SymPort, Clock: found.clocks[sym]}
+		ck := found.clocks[sym]
+		r := Register{Name: sym.Name, Port: sym.Kind == sema.SymPort, Clock: ck.name, Edge: ck.edge}
 		if sym.Decl != nil {
 			r.Line = sym.Decl.Pos().Line + 1
 		}
@@ -92,8 +95,11 @@ func findRegisters(e *elab.Node, model *sema.Model) []Register {
 type regsFound struct {
 	syms []*sema.Symbol
 	// clocks is the clock of each symbol's first clocked process.
-	clocks map[*sema.Symbol]string
+	clocks map[*sema.Symbol]clock
 }
+
+// clock is the first edge of a clocked process's event list.
+type clock struct{ name, edge string }
 
 // regFinder walks a node's own body, recording each variable assigned inside
 // a clocked process. It does not descend into generate constructs, which are
@@ -104,7 +110,7 @@ type regFinder struct {
 	// inClocked is set inside a clocked process, with that process's clock
 	// and the names declared locally in it (temporaries, not state).
 	inClocked bool
-	clock     string
+	clock     clock
 	local     map[string]bool
 }
 
@@ -115,11 +121,11 @@ func (f *regFinder) Visit(n ast.Node) ast.Visitor {
 	case *ast.GenerateIf, *ast.GenerateFor, *ast.GenerateCase, *ast.GenerateBlock:
 		return nil
 	case *ast.Always:
-		clock, ok := clockOf(n)
+		ck, ok := clockOf(n)
 		if !ok {
 			return nil // combinational or latch: no flops
 		}
-		return &regFinder{scope: f.scope, found: f.found, inClocked: true, clock: clock, local: localNames(n.Body)}
+		return &regFinder{scope: f.scope, found: f.found, inClocked: true, clock: ck, local: localNames(n.Body)}
 	case *ast.Assign:
 		if f.inClocked {
 			for _, name := range lvalueRoots(n.LHS) {
@@ -142,27 +148,29 @@ func (f *regFinder) record(name string) {
 	f.found.clocks[sym] = f.clock
 }
 
-// clockOf reports whether an always procedure is clocked, and the name of
-// the signal of its first edge. always_ff is clocked by definition; a plain
-// always is when its event list has an edge (posedge, negedge or edge).
-func clockOf(a *ast.Always) (string, bool) {
+// clockOf reports whether an always procedure is clocked, and the signal and
+// edge of the first edge in its event list. always_ff is clocked by
+// definition; a plain always is when its event list has an edge (posedge,
+// negedge or edge).
+func clockOf(a *ast.Always) (clock, bool) {
 	switch a.Kind {
 	case "always_comb", "always_latch":
-		return "", false
+		return clock{}, false
 	}
 	ts, ok := a.Body.(*ast.TimedStmt)
 	if !ok || ts.Control == nil {
-		return "", a.Kind == "always_ff"
+		return clock{}, a.Kind == "always_ff"
 	}
 	for _, ev := range ts.Control.Events {
 		if ev.Edge != "" {
+			ck := clock{edge: ev.Edge}
 			if id, ok := ev.X.(*ast.Ident); ok {
-				return id.Name, true
+				ck.name = id.Name
 			}
-			return "", true
+			return ck, true
 		}
 	}
-	return "", a.Kind == "always_ff"
+	return clock{}, a.Kind == "always_ff"
 }
 
 // localNames are the variables declared inside a statement: block locals and
