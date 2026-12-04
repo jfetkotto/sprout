@@ -42,7 +42,6 @@ func (l *listFlag) Set(s string) error { *l = append(*l, s); return nil }
 type Settings struct {
 	Design     design.Options
 	ConfigPath string
-	UI         tui.UI
 }
 
 // Parse reads the flags of the terminal browser. It returns flag.ErrHelp for
@@ -57,9 +56,6 @@ func Parse(args []string, stderr io.Writer) (*Settings, error) {
 	fs.Var(&incs, "I", "")
 	fs.Var(&defs, "D", "")
 	cfgPath := fs.String("config", "", "")
-	// --grow is left out of the usage: it is for watching the loading
-	// screen's tree, not for browsing.
-	grow := fs.Bool("grow", false, "")
 	if err := fs.Parse(splitAttached(args)); err != nil {
 		return nil, err
 	}
@@ -72,7 +68,6 @@ func Parse(args []string, stderr io.Writer) (*Settings, error) {
 			Tops:        tops,
 		},
 		ConfigPath: *cfgPath,
-		UI:         tui.UI{FullGrow: *grow},
 	}
 	if len(lists) == 0 && fs.NArg() == 0 {
 		return nil, errors.New("no design given: use -f <filelist> or name source files")
@@ -109,19 +104,11 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "sprout: %v\n", err)
 		return 1
 	}
-	if err := tui.Run(s.Design, cfg, uiOptions(s, cfg)); err != nil {
+	if err := tui.Run(s.Design, cfg); err != nil {
 		fmt.Fprintf(stderr, "sprout: %v\n", err)
 		return 1
 	}
 	return 0
-}
-
-// uiOptions combines the command line with the settings file: --grow or
-// loading.full_grow waits for the loading screen's tree.
-func uiOptions(s *Settings, cfg config.Config) tui.UI {
-	ui := s.UI
-	ui.FullGrow = ui.FullGrow || cfg.Loading.FullGrow
-	return ui
 }
 
 // splitAttached turns the attached forms "-DNAME=1" and "-Idir" into
