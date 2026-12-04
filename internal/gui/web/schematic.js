@@ -19,7 +19,7 @@ const schematicHelp = [
   ]],
   ["Select", [
     ["tab shift-tab", "next, previous object"],
-    ["enter", "open an instance, block or logic; follow a pin"],
+    ["enter", "open; on a pin, into logic through it, or follow it"],
     ["backspace u", "up to the parent"],
     ["( )", "previous, next pin of the selection"],
     ["gd", "the net's driver, across modules"],
@@ -238,6 +238,7 @@ function schKey(k, n) {
     }
     case "enter": {
       const o = selObj();
+      if (o && o.kind === "logic" && SC.pin !== 0 && SC.cloud < 0) return diveCloud(SC.pin);
       if (o && (o.kind === "port" || SC.pin !== 0)) return follow(SC.sel, SC.pin);
       return openSelected();
     }
@@ -879,4 +880,19 @@ async function goToEnd(e) {
 function atEnd(e) {
   if (!e || SC.cloud >= 0 || e.node !== SC.node || SC.sel < 0) return false;
   return SC.sel === endObject(e) && SC.pin === e.pin;
+}
+
+// diveCloud is enter on a pin of the selected logic cloud: it opens the
+// cloud's gates with the port for that pin highlighted and its net lit, so
+// a walk with ] can go on inside. An input's port may be a field or an
+// element of the pin's signal (apb.psel for apb).
+async function diveCloud(pin) {
+  const o = selObj(), p = pinOf(o, pin);
+  if (!p) return;
+  await showSchematic(SC.node, o.cell);
+  const i = SC.data.objects.findIndex((x) => x.kind === "port" &&
+    (x.name === p.name || x.name.startsWith(p.name + ".") || x.name.startsWith(p.name + "[")));
+  if (i < 0) return;
+  highlightPin(i, 0);
+  say(`Into ${o.name} through ${SC.data.objects[i].name}`, false);
 }

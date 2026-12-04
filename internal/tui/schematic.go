@@ -381,9 +381,13 @@ func (m *Model) schKey(s string, n int) bool {
 		}
 		m.selectObject(((i+step)%len(d.Objects) + len(d.Objects)) % len(d.Objects))
 	case "enter":
-		if o := m.selectedObject(); o != nil && (o.Port != nil || m.sch.pin != 0) {
+		o := m.selectedObject()
+		switch {
+		case o != nil && o.Cell != nil && o.Cell.Kind == hier.CellLogic && m.sch.pin != 0 && m.sch.cloud == nil:
+			m.diveCloud(m.sch.pin)
+		case o != nil && (o.Port != nil || m.sch.pin != 0):
 			m.follow(m.sch.sel, m.sch.pin)
-		} else {
+		default:
 			m.openSelected()
 		}
 	case "backspace", "u":
@@ -1320,4 +1324,22 @@ func (m *Model) atEnd(e hier.End) bool {
 		pin = -pin
 	}
 	return o.Cell == e.Cell && m.sch.pin == pin
+}
+
+// diveCloud is enter on a pin of the selected logic cloud: it opens the
+// cloud's gates with the port for that pin highlighted and its net lit, so
+// a walk with ] can go on inside. An input's port may be a field or an
+// element of the pin's signal (apb.psel for apb).
+func (m *Model) diveCloud(pin int) {
+	c := m.selectedObject().Cell
+	name := cellPin(c, pin).Name
+	m.sch.cloud = c
+	m.resetView()
+	for i, o := range m.drawing().Objects {
+		if p := o.Port; p != nil && (p.Name == name || strings.HasPrefix(p.Name, name+".") || strings.HasPrefix(p.Name, name+"[")) {
+			m.highlightPin(i, 0)
+			m.say(fmt.Sprintf("Into %s through %s", c.Name, p.Name), false)
+			return
+		}
+	}
 }

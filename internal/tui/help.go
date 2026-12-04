@@ -61,7 +61,7 @@ var schematicHelp = []helpSection{
 	}},
 	{"Select", [][2]string{
 		{"tab shift-tab", "next, previous object"},
-		{"enter", "open an instance, block or logic; follow a pin"},
+		{"enter", "open; on a pin, into logic through it, or follow it"},
 		{"backspace u", "up to the parent"},
 		{"( )", "previous, next pin of the selection"},
 		{"gd", "the net's driver, across modules"},
