@@ -1,0 +1,314 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/jfetkotto/sprout/internal/config"
+	"github.com/jfetkotto/sprout/internal/design"
+	"github.com/jfetkotto/sprout/internal/hier"
+)
+
+// newModel returns a browser showing the design test data (top with g[0..2]
+// each holding u_leaf, then u_fast), in a 100x20 terminal.
+func newModel(t *testing.T) *Model {
+	t.Helper()
+	res, err := design.Load(context.Background(), design.Options{
+		Filelists: []string{filepath.Join("..", "design", "testdata", "lists", "top.f")},
+		Tops:      []string{"top"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New(design.Options{}, config.Default())
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
+	m.Update(loadedMsg{res: res, tree: hier.Build(res.Design)})
+	return m
+}
+
+func press(s string) tea.KeyPressMsg {
+	switch s {
+	case "enter":
+		return tea.KeyPressMsg{Code: tea.KeyEnter}
+	case "esc":
+		return tea.KeyPressMsg{Code: tea.KeyEscape}
+	case "backspace":
+		return tea.KeyPressMsg{Code: tea.KeyBackspace}
+	}
+	if c, ok := strings.CutPrefix(s, "ctrl+"); ok {
+		return tea.KeyPressMsg{Code: rune(c[0]), Mod: tea.ModCtrl}
+	}
+	return tea.KeyPressMsg{Code: []rune(s)[0], Text: s}
+}
+
+// keys types a sequence of keys; each key is one rune, or a name in angle
+// brackets such as <enter> or <ctrl+d>.
+func keys(m *Model, seq string) tea.Cmd {
+	var cmd tea.Cmd
+	for seq != "" {
+		k := string([]rune(seq)[0])
+		if seq[0] == '<' {
+			end := strings.IndexByte(seq, '>')
+			k = seq[1:end]
+			seq = seq[end+1:]
+		} else {
+			seq = seq[len(k):]
+		}
+		_, cmd = m.Update(press(k))
+	}
+	return cmd
+}
+
+func at(t *testing.T, m *Model, path string) {
+	t.Helper()
+	if got := m.current().Path; got != path {
+		t.Fatalf("cursor on %s, want %s", got, path)
+	}
+}
+
+func isQuit(cmd tea.Cmd) bool {
+	if cmd == nil {
+		return false
+	}
+	_, ok := cmd().(tea.QuitMsg)
+	return ok
+}
+
+func TestInitialView(t *testing.T) {
+	m := newModel(t)
+	if len(m.rows) != 5 {
+		t.Fatalf("rows = %d, want top and its 4 children", len(m.rows))
+	}
+	at(t, m, "top")
+}
+
+func TestHJKL(t *testing.T) {
+	m := newModel(t)
+	keys(m, "j")
+	at(t, m, "top.g[0]")
+	keys(m, "l") // open
+	if len(m.rows) != 6 {
+		t.Fatalf("rows = %d after opening g[0]", len(m.rows))
+	}
+	at(t, m, "top.g[0]")
+	keys(m, "l") // step in
+	at(t, m, "top.g[0].u_leaf")
+	keys(m, "l") // a leaf: nothing
+	at(t, m, "top.g[0].u_leaf")
+	keys(m, "h") // a leaf: to the parent
+	at(t, m, "top.g[0]")
+	keys(m, "h") // close
+	if len(m.rows) != 5 {
+		t.Fatalf("rows = %d after closing g[0]", len(m.rows))
+	}
+	keys(m, "hh") // to top, then close top
+	at(t, m, "top")
+	if len(m.rows) != 1 {
+		t.Fatalf("rows = %d after closing top", len(m.rows))
+	}
+	keys(m, "k") // at the top already
+	at(t, m, "top")
+}
+
+func TestCountsAndJumps(t *testing.T) {
+	m := newModel(t)
+	keys(m, "3j")
+	at(t, m, "top.g[2]")
+	keys(m, "G")
+	at(t, m, "top.u_fast")
+	keys(m, "gg")
+	at(t, m, "top")
+	keys(m, "2G")
+	at(t, m, "top.g[0]")
+	keys(m, "3gg")
+	at(t, m, "top.g[1]")
+	keys(m, "99j")
+	at(t, m, "top.u_fast")
+	keys(m, "10k")
+	at(t, m, "top")
+}
+
+func TestFolds(t *testing.T) {
+	m := newModel(t)
+	keys(m, "zR")
+	if len(m.rows) != 8 {
+		t.Fatalf("zR: rows = %d, want 8", len(m.rows))
+	}
+	keys(m, "jj") // g[0].u_leaf
+	at(t, m, "top.g[0].u_leaf")
+	keys(m, "zc") // on a leaf: close the parent and land on it
+	at(t, m, "top.g[0]")
+	keys(m, "za")
+	if len(m.rows) != 8 {
+		t.Fatalf("za: rows = %d, want 8", len(m.rows))
+	}
+	keys(m, "jzM") // the cursor folds back to top
+	at(t, m, "top")
+	if len(m.rows) != 1 {
+		t.Fatalf("zM: rows = %d, want 1", len(m.rows))
+	}
+	keys(m, "zO")
+	if len(m.rows) != 8 {
+		t.Fatalf("zO: rows = %d, want 8", len(m.rows))
+	}
+}
+
+func TestSearch(t *testing.T) {
+	m := newModel(t)
+	keys(m, "/u_leaf<enter>")
+	// The match was inside a closed block: it is opened.
+	at(t, m, "top.g[0].u_leaf")
+	if len(m.matches) != 3 || m.matchPos() != 1 {
+		t.Fatalf("matches = %v, pos %d", m.matches, m.matchPos())
+	}
+	keys(m, "n")
+	at(t, m, "top.g[1].u_leaf")
+	keys(m, "N")
+	at(t, m, "top.g[0].u_leaf")
+	keys(m, "N") // wraps
+	at(t, m, "top.g[2].u_leaf")
+	if !strings.Contains(m.msg, "TOP") {
+		t.Errorf("msg = %q, want a wrap notice", m.msg)
+	}
+	keys(m, "2n") // g[0], then g[1]
+	at(t, m, "top.g[1].u_leaf")
+
+	keys(m, "gg?fast<enter>")
+	at(t, m, "top.u_fast")
+	keys(m, "n") // ? searches backwards, and n follows it: only one match
+	at(t, m, "top.u_fast")
+
+	keys(m, "/nothing<enter>")
+	if !m.msgError || !strings.Contains(m.msg, "not found") {
+		t.Errorf("msg = %q", m.msg)
+	}
+	at(t, m, "top.u_fast")
+}
+
+func TestSearchPrompt(t *testing.T) {
+	m := newModel(t)
+	keys(m, "/abc<backspace>")
+	if !m.searching || m.input != "ab" {
+		t.Fatalf("searching %v, input %q", m.searching, m.input)
+	}
+	keys(m, "<esc>")
+	if m.searching || m.query != "" {
+		t.Fatalf("esc should cancel: searching %v, query %q", m.searching, m.query)
+	}
+	keys(m, "/q<backspace><backspace>")
+	if m.searching {
+		t.Fatal("backspace on an empty prompt should cancel")
+	}
+	// q in the prompt is text, not quit.
+	if cmd := keys(m, "/q"); isQuit(cmd) || m.input != "q" {
+		t.Fatalf("q in the prompt quit, or input = %q", m.input)
+	}
+	keys(m, "<esc>")
+	// A bare / repeats the last search.
+	keys(m, "/u_leaf<enter>gg/<enter>")
+	at(t, m, "top.g[0].u_leaf")
+}
+
+func TestStarSearchesModule(t *testing.T) {
+	m := newModel(t)
+	keys(m, "G*") // on u_fast, a leaf: finds every leaf instance and wraps
+	if len(m.matches) != 4 {
+		t.Fatalf("matches = %d, want 4 leaf instances", len(m.matches))
+	}
+	at(t, m, "top.g[0].u_leaf")
+}
+
+func TestScrolling(t *testing.T) {
+	m := newModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 5}) // 4 tree rows
+	keys(m, "zR")
+	keys(m, "<ctrl+d>")
+	if m.cursor != 2 {
+		t.Errorf("ctrl+d: cursor %d, want 2", m.cursor)
+	}
+	keys(m, "G")
+	if m.offset != len(m.rows)-4 {
+		t.Errorf("G: offset %d, want %d", m.offset, len(m.rows)-4)
+	}
+	off := m.offset
+	keys(m, "H")
+	if m.offset != off || m.cursor != off+m.scrollOff() {
+		t.Errorf("H: cursor %d, offset %d (was %d)", m.cursor, m.offset, off)
+	}
+	keys(m, "L")
+	if m.offset != off || m.cursor != len(m.rows)-1 {
+		t.Errorf("L at the end: cursor %d, offset %d", m.cursor, m.offset)
+	}
+	keys(m, "<ctrl+u><ctrl+u><ctrl+u><ctrl+u>")
+	if m.cursor != 0 || m.offset != 0 {
+		t.Errorf("ctrl+u: cursor %d, offset %d", m.cursor, m.offset)
+	}
+}
+
+func TestView(t *testing.T) {
+	m := newModel(t)
+	keys(m, "/u_leaf<enter>")
+	out := m.View().Content
+	lines := strings.Split(out, "\n")
+	if len(lines) != 20 {
+		t.Errorf("view has %d lines, want 20", len(lines))
+	}
+	for _, want := range []string{"top", "u_leaf (leaf)", "parameters", "= 4", "localparams", "[1/3]"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("view lacks %q:\n%s", want, out)
+		}
+	}
+	// Narrow terminals drop the detail pane.
+	m.Update(tea.WindowSizeMsg{Width: 40, Height: 10})
+	if out := m.View().Content; strings.Contains(out, "parameters") {
+		t.Errorf("narrow view has a detail pane:\n%s", out)
+	}
+}
+
+func TestGuides(t *testing.T) {
+	m := newModel(t)
+	keys(m, "zR")
+	want := map[string]string{
+		"top":             "",
+		"top.g[0]":        "├─",
+		"top.g[0].u_leaf": "│ └─",
+		"top.u_fast":      "└─",
+	}
+	for _, n := range m.rows {
+		if w, ok := want[n.Path]; ok && guides(n) != w {
+			t.Errorf("guides(%s) = %q, want %q", n.Path, guides(n), w)
+		}
+	}
+}
+
+func TestQuit(t *testing.T) {
+	m := newModel(t)
+	if !isQuit(keys(m, "q")) {
+		t.Error("q should quit")
+	}
+	if !isQuit(keys(m, "<ctrl+c>")) {
+		t.Error("ctrl+c should quit")
+	}
+}
+
+func TestLoading(t *testing.T) {
+	m := New(design.Options{Tops: []string{"soc_top"}}, config.Default())
+	if out := m.View().Content; !strings.Contains(out, "Elaborating soc_top") {
+		t.Errorf("loading view = %q", out)
+	}
+	if _, cmd := m.Update(press("j")); cmd != nil {
+		t.Error("keys other than q are ignored while loading")
+	}
+	if _, cmd := m.Update(press("q")); !isQuit(cmd) {
+		t.Error("q should quit while loading")
+	}
+	_, cmd := m.Update(loadedMsg{err: errors.New("boom")})
+	if !isQuit(cmd) || m.err == nil {
+		t.Error("a load error should be kept and quit")
+	}
+}
