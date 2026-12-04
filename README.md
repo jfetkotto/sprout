@@ -3,10 +3,10 @@
 **S**tructural **P**eek at **R**TL **O**rganisation and **U**PF **T**opology.
 
 sprout browses the elaborated instance hierarchy of a SystemVerilog design
-in the terminal, with vim keys. It uses [svparse v2](https://github.com/jfetkotto/svparse)
+in the terminal, with vim keys, or in a web browser. It uses [svparse v2](https://github.com/jfetkotto/svparse)
 for full elaboration: parameters are resolved, generate loops and ifs are
 unrolled, and interfaces show up as instances. Power intent from UPF is
-planned; a browser-based GUI (`sprout gui`) is reserved but not built yet.
+planned.
 
 ## Usage
 
@@ -99,6 +99,28 @@ give the tree the full width, and `i` again to bring it back. When it holds
 more than fits, `J` and `K` (or the wheel over it) scroll it, and its first
 and last rows say how much is out of view.
 
+### Web browser
+
+```sh
+sprout gui -f filelists/soc.f --top soc_top
+```
+
+`sprout gui` takes the same flags, loads the design, then serves the browser
+as a web page on a free port of `localhost` and opens it in your default web
+browser. It stops on `ctrl-c`.
+
+| Flag | Meaning |
+|---|---|
+| `--addr host:port` | listen here instead, such as `localhost:8080` |
+| `--no-open` | print the address without opening a browser |
+
+The page shows the same tree, info pane and status bar, in the theme's
+colours, with the same keys and mouse actions, except that `q` does nothing
+(close the tab instead). Outside macOS, browsers keep `ctrl-w` to close the
+tab, so drag the divider to resize the panes there. The server answers only
+requests addressed to `localhost`, unless `--addr` names another interface,
+so other web sites cannot read the design through your browser.
+
 ### Mouse
 
 Drag the divider between the panes to resize them; neither pane gets
@@ -164,7 +186,7 @@ silently ignored.
 | `internal/hier` | sprout's own hierarchy model, independent of svparse types; UPF data will attach here |
 | `internal/config` | `config.yaml` |
 | `internal/tui` | the bubbletea browser |
-| `internal/gui` | the future web browser interface (a stub) |
+| `internal/gui` | the web browser: an HTTP server and an embedded page |
 
 ## Development
 
