@@ -89,9 +89,3 @@ func displayAddr(a net.Addr) string {
 	}
 	return t.String()
 }
-
-// Run is the "sprout gui" subcommand. It is not wired up yet.
-func Run(args []string, stdout, stderr io.Writer) int {
-	fmt.Fprintln(stderr, "sprout gui: the browser interface is not implemented yet; run sprout without \"gui\" for the terminal browser")
-	return 2
-}

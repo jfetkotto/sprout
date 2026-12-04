@@ -47,7 +47,7 @@ Doc comments explain why, not just what.
 
 - svparse v2 is used through its public packages only (`preprocessor`,
   `parser`, `sema`, `elab`).
-- The browsers (`internal/tui`, later `internal/gui`) read `internal/hier`,
+- The browsers (`internal/tui`, `internal/gui`) read `internal/hier`,
   never svparse types. UPF data will attach to `hier.Node`.
 - Test designs live outside this repository: `../minisoc` (small,
   hand-written) and `../demosoc` (69,000 instances, for performance).
