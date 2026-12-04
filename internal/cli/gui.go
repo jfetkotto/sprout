@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jfetkotto/sprout/internal/design"
@@ -20,7 +21,7 @@ import (
 var (
 	openBrowser = gui.OpenBrowser
 	serveCtx    = func() (context.Context, context.CancelFunc) {
-		return signal.NotifyContext(context.Background(), os.Interrupt)
+		return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	}
 )
 

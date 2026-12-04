@@ -56,10 +56,13 @@ body {
 #help[hidden] { display: none; }
 #help-box {
   background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
-  padding: 0.5em 2ch; max-height: calc(100% - 2 * var(--row)); overflow-y: auto; position: relative;
+  padding: 0.5em 2ch; position: relative;
 }
 #help-title { position: absolute; top: -0.75em; left: 2ch; background: var(--bg); padding: 0 1ch; color: var(--instance); font-weight: bold; }
-#help-body { display: grid; grid-template-columns: auto auto; column-gap: 4ch; }
+#help-body {
+  display: grid; grid-template-columns: auto auto; column-gap: 4ch;
+  max-height: calc(100vh - 5 * var(--row)); overflow-y: auto;
+}
 #help-body section { margin: 0.5em 0; }
 #help-body h2 { font-size: inherit; margin: 0; color: var(--label); font-weight: normal; }
 #help-body div { white-space: pre; }
