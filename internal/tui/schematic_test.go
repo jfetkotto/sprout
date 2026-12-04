@@ -426,6 +426,17 @@ func TestOpenCloud(t *testing.T) {
 	}
 }
 
+func TestSelectCloudSource(t *testing.T) {
+	m := schModel(t, 200, 40)
+	selectNamed(t, m, "assign")
+	info := ansi.Strip(strings.Join(m.infoLines(80), "\n"))
+	for _, want := range []string{"kind", "logic", "16 ", "assign hit = (count == limit);"} {
+		if !strings.Contains(info, want) {
+			t.Errorf("info lacks %q:\n%s", want, info)
+		}
+	}
+}
+
 func TestOpenCloudSource(t *testing.T) {
 	m := schModel(t, 200, 40)
 	selectNamed(t, m, "next state")
