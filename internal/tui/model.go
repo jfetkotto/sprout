@@ -80,11 +80,12 @@ type Model struct {
 // New returns a browser that will load the design described by opts.
 func New(opts design.Options, cfg config.Config) *Model {
 	return &Model{
-		opts:      opts,
-		st:        newStyles(cfg.Theme),
-		loading:   true,
-		searchDir: 1,
-		detailW:   cfg.Layout.DetailWidth,
+		opts:       opts,
+		st:         newStyles(cfg.Theme),
+		loading:    true,
+		searchDir:  1,
+		detailW:    cfg.Layout.DetailWidth,
+		hideDetail: !cfg.Layout.ShowDetail,
 	}
 }
 
