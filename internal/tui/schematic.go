@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -19,8 +20,11 @@ import (
 
 // schState is the schematic window's state.
 type schState struct {
-	node     *hier.Node
+	node *hier.Node
+	// cloud is the logic cloud opened in it, whose gates are shown instead.
+	cloud    *hier.Cell
 	drawings map[*hier.Node]*schematic.Drawing
+	gates    map[*hier.Cell]*schematic.Drawing
 	// x and y scroll the drawing; sel is the selected object, or -1.
 	x, y int
 	sel  int
@@ -47,6 +51,17 @@ func (m *Model) drawing() *schematic.Drawing {
 	if s.node == nil {
 		return nil
 	}
+	if s.cloud != nil {
+		if s.gates == nil {
+			s.gates = map[*hier.Cell]*schematic.Drawing{}
+		}
+		d := s.gates[s.cloud]
+		if d == nil {
+			d = schematic.Layout(s.cloud.Logic())
+			s.gates[s.cloud] = d
+		}
+		return d
+	}
 	if s.drawings == nil {
 		s.drawings = map[*hier.Node]*schematic.Drawing{}
 	}
@@ -64,16 +79,27 @@ func (m *Model) showSchematic(n *hier.Node) {
 	if n == nil || n == m.sch.node {
 		return
 	}
-	m.sch.node, m.sch.x, m.sch.y, m.sch.sel, m.sch.net = n, 0, 0, -1, -1
+	m.sch.node, m.sch.cloud = n, nil
+	m.resetView()
+}
+
+// resetView shows a drawing from its top left with nothing selected.
+func (m *Model) resetView() {
+	m.sch.x, m.sch.y, m.sch.sel, m.sch.net = 0, 0, -1, -1
 }
 
 // openSelected opens the selected instance or block: its schematic is
 // shown, and it becomes the hierarchy's selection.
 func (m *Model) openSelected() {
 	o := m.selectedObject()
+	if o != nil && o.Cell != nil && o.Cell.Kind == hier.CellLogic && m.sch.cloud == nil {
+		m.sch.cloud = o.Cell
+		m.resetView()
+		return
+	}
 	if o == nil || o.Cell == nil || o.Cell.Node == nil {
 		if o != nil {
-			m.say("Only instances and generate blocks open", true)
+			m.say("Only instances, generate blocks and logic open", true)
 		}
 		return
 	}
@@ -85,6 +111,10 @@ func (m *Model) openSelected() {
 // schematicUp shows the parent's schematic, with the node just left
 // selected in it.
 func (m *Model) schematicUp() {
+	if c := m.sch.cloud; c != nil {
+		m.leaveCloud()
+		return
+	}
 	from := m.sch.node
 	if from == nil || from.Parent == nil {
 		m.say("Already at the top", true)
@@ -357,6 +387,9 @@ func (m *Model) schStyle(c schematic.Class, selected bool) lipgloss.Style {
 // schInfoLines describes the selected object, or the node shown when
 // nothing is selected.
 func (m *Model) schInfoLines(w int) []string {
+	if m.sch.cloud != nil {
+		return m.cloudInfoLines(w)
+	}
 	o := m.selectedObject()
 	if o == nil && m.sch.net >= 0 {
 		return m.netInfoLines(w)
@@ -441,6 +474,9 @@ func schFile(n *hier.Node) string {
 func (m *Model) schStatus() (left, right string) {
 	if m.sch.node != nil {
 		left = m.sch.node.Path
+	}
+	if c := m.sch.cloud; c != nil {
+		left += fmt.Sprintf(" › %s (line %d)", c.Name, c.Line)
 	}
 	d := m.drawing()
 	if d == nil {
@@ -576,9 +612,52 @@ func (m *Model) followDown(c *hier.Cell, pin int) {
 	}
 }
 
+// leaveCloud goes back from a cloud's gates to the node's schematic, with
+// the cloud selected, and returns it.
+func (m *Model) leaveCloud() *hier.Cell {
+	c := m.sch.cloud
+	m.sch.cloud = nil
+	m.resetView()
+	for i, o := range m.drawing().Objects {
+		if o.Cell == c {
+			m.selectObject(i)
+		}
+	}
+	return c
+}
+
 // followPort goes up from a port of the node shown to the parent, on to the
-// driver of an input or the first load of an output there.
+// driver of an input or the first load of an output there. From a cloud's
+// gates, up is the node's schematic, through the cloud's matching pin.
 func (m *Model) followPort(p *hier.SchPort) {
+	if m.sch.cloud != nil {
+		c := m.leaveCloud()
+		if p.Dir == hier.Out {
+			for _, cp := range c.Out {
+				if cp.Name == p.Name {
+					if ni := m.pinNet(cp); ni >= 0 {
+						m.jumpToLoad(ni)
+					}
+					return
+				}
+			}
+			return
+		}
+		// An input may be a field, apb.psel, of the signal the cloud reads.
+		root := p.Name
+		if i := strings.IndexAny(root, ".["); i > 0 {
+			root = root[:i]
+		}
+		for _, cp := range c.In {
+			if cp.Name == root {
+				if ni := m.pinNet(cp); ni >= 0 {
+					m.jumpToDriver(ni)
+				}
+				return
+			}
+		}
+		return
+	}
 	from := m.sch.node
 	if from.Parent == nil {
 		m.say(p.Name+" is a port of the top", true)
@@ -631,4 +710,140 @@ func (m *Model) netInfoLines(w int) []string {
 	list("driver", n.Drivers)
 	list("loads", n.Loads)
 	return out
+}
+
+// cloudInfoLines is the info pane over a cloud's gates: what is selected,
+// then the cloud's source.
+func (m *Model) cloudInfoLines(w int) []string {
+	c := m.sch.cloud
+	kv := m.infoKV(w)
+	var out []string
+	switch o := m.selectedObject(); {
+	case o != nil && o.Cell != nil:
+		out = append(out, m.st.title.Render(o.Cell.Name), "")
+		kind := "operator"
+		if o.Cell.Kind == hier.CellConst {
+			kind = "constant"
+		}
+		out = append(out, kv("kind", kind)...)
+	case o != nil && o.Port != nil:
+		dir := "input"
+		if o.Port.Dir == hier.Out {
+			dir = "output"
+		}
+		out = append(out, m.st.title.Render(o.Port.Name), "")
+		out = append(out, kv("kind", dir)...)
+	case m.sch.net >= 0:
+		out = m.netInfoLines(w)
+	default:
+		out = append(out, m.st.title.Render(c.Name), "")
+		if f := schFile(m.sch.node); f != "" {
+			out = append(out, kv("at", fmt.Sprintf("%s:%d", relPath(f), c.Line))...)
+		}
+	}
+	return append(append(out, ""), m.sourceLines(c)...)
+}
+
+// sourceLines is a logic cell's source, numbered and coloured.
+func (m *Model) sourceLines(c *hier.Cell) []string {
+	file := schFile(m.sch.node)
+	lines := m.fileLines(file)
+	from, to := c.SourceLines()
+	if from < 1 || from > len(lines) {
+		return []string{m.st.label.Render("(source not found)")}
+	}
+	// The statements end at to; their closing keywords follow.
+	for to < len(lines) && closing(lines[to]) {
+		to++
+	}
+	to = min(to, len(lines))
+	numW := len(fmt.Sprint(to))
+	var out []string
+	for i := from; i <= to; i++ {
+		num := m.st.label.Render(fmt.Sprintf("%*d ", numW, i))
+		out = append(out, num+m.highlight(strings.ReplaceAll(lines[i-1], "\t", "  ")))
+	}
+	return out
+}
+
+// closing reports whether a line holds only a closing keyword, such as
+// "end" or "endcase : label".
+func closing(line string) bool {
+	f := strings.Fields(line)
+	if len(f) == 0 {
+		return false
+	}
+	switch f[0] {
+	case "end", "endcase", "join", "join_any", "join_none", "end;":
+		return true
+	}
+	return false
+}
+
+// fileLines reads a source file, once.
+func (m *Model) fileLines(path string) []string {
+	if m.srcFiles == nil {
+		m.srcFiles = map[string][]string{}
+	}
+	if l, ok := m.srcFiles[path]; ok {
+		return l
+	}
+	data, err := os.ReadFile(path)
+	var lines []string
+	if err == nil {
+		lines = strings.Split(strings.TrimRight(string(data), "\n"), "\n")
+	}
+	m.srcFiles[path] = lines
+	return lines
+}
+
+var svKeywords = map[string]bool{
+	"always": true, "always_comb": true, "always_ff": true, "always_latch": true, "assign": true,
+	"begin": true, "end": true, "if": true, "else": true, "case": true, "casez": true, "casex": true,
+	"endcase": true, "default": true, "for": true, "while": true, "posedge": true, "negedge": true,
+	"or": true, "unique": true, "priority": true, "inside": true, "logic": true, "int": true,
+	"foreach": true, "repeat": true, "return": true,
+}
+
+// highlight colours a line of SystemVerilog: keywords, numbers and
+// comments.
+func (m *Model) highlight(line string) string {
+	var b strings.Builder
+	rs := []rune(line)
+	for i := 0; i < len(rs); {
+		r := rs[i]
+		switch {
+		case r == '/' && i+1 < len(rs) && rs[i+1] == '/':
+			b.WriteString(m.st.label.Render(string(rs[i:])))
+			return b.String()
+		case isWordStart(r):
+			j := i
+			for j < len(rs) && (isWordStart(rs[j]) || rs[j] >= '0' && rs[j] <= '9' || rs[j] == '$') {
+				j++
+			}
+			w := string(rs[i:j])
+			if svKeywords[w] {
+				b.WriteString(m.st.module.Bold(true).Render(w))
+			} else {
+				b.WriteString(w)
+			}
+			i = j
+		case r >= '0' && r <= '9' || r == '\'':
+			j := i
+			for j < len(rs) && (rs[j] == '\'' || rs[j] == '_' || rs[j] >= '0' && rs[j] <= '9' ||
+				rs[j] >= 'a' && rs[j] <= 'f' || rs[j] >= 'A' && rs[j] <= 'F' || strings.ContainsRune("hHbBdDoOsSxXzZ", rs[j])) {
+				j++
+			}
+			b.WriteString(m.st.param.Render(string(rs[i:j])))
+			i = j
+		default:
+			b.WriteRune(r)
+			i++
+		}
+	}
+	return b.String()
+}
+
+func isWordStart(r rune) bool {
+	return r == '_' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'
 }

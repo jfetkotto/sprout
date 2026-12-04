@@ -62,6 +62,8 @@ type Model struct {
 	win windowID
 	// sch is the schematic window's state.
 	sch schState
+	// srcFiles caches source files read for the info pane, by path.
+	srcFiles map[string][]string
 
 	// infoW is the info pane's width as the user set it; 0 sizes it from
 	// the terminal. dragging is true while the divider is held with the mouse.

@@ -31,7 +31,10 @@ const (
 // SchPort is one of the node's own ports.
 type SchPort struct {
 	Name string
-	Dir  PinDir
+	// Net is the net the port is wired to, when it is not Name: in a
+	// cloud's gates, an output is wired to whatever computes it.
+	Net string
+	Dir PinDir
 	// Bits is the port's width; 0 when it has no static size.
 	Bits int
 	Line int
@@ -52,6 +55,12 @@ const (
 	// always_comb (or always @*) block, or the next-state logic of a
 	// clocked process. It is drawn as a cloud.
 	CellLogic
+	// CellGate is an operator inside logic: Label is its symbol ("&",
+	// "==", "mux"), its inputs are its operands, and a mux's first input is
+	// its select.
+	CellGate
+	// CellConst is a constant inside logic, Label its text.
+	CellConst
 )
 
 // Cell is one thing inside a node.
@@ -72,6 +81,21 @@ type Cell struct {
 	// right. A flop's are D, the clock (Clock set) and an asynchronous reset
 	// R, then Q.
 	In, Out []Pin
+
+	// For logic: what it was built from, to draw its gates and show its
+	// source.
+	src   ast.Node
+	scope *sema.Scope
+	reset string
+	gates *Schematic
+}
+
+// NetName is the net a port is wired to.
+func (p SchPort) NetName() string {
+	if p.Net != "" {
+		return p.Net
+	}
+	return p.Name
 }
 
 // Pin is one connection of a cell.
@@ -191,7 +215,7 @@ func line(n ast.Node) int {
 func (b *schBuilder) decl(d ast.Decl) {
 	switch d := d.(type) {
 	case *ast.ContinuousAssign:
-		c := &Cell{Kind: CellLogic, Name: "assign", Line: line(d)}
+		c := &Cell{Kind: CellLogic, Name: "assign", Line: line(d), src: d, scope: b.scope}
 		var outs, ins []string
 		for i := range d.Assigns {
 			a := &d.Assigns[i]
@@ -209,7 +233,7 @@ func (b *schBuilder) decl(d ast.Decl) {
 		if name == "always" {
 			name = "always @*"
 		}
-		c := &Cell{Kind: CellLogic, Name: name, Line: line(d)}
+		c := &Cell{Kind: CellLogic, Name: name, Line: line(d), src: d, scope: b.scope}
 		local := localNames(d.Body)
 		var outs, ins []string
 		ast.Inspect(d.Body, func(n ast.Node) bool {
@@ -300,7 +324,7 @@ func (b *schBuilder) clocked(a *ast.Always, ck clock) {
 
 	var next *Cell
 	if !simple {
-		next = &Cell{Kind: CellLogic, Name: "next state", Line: line(a)}
+		next = &Cell{Kind: CellLogic, Name: "next state", Line: line(a), src: a, scope: b.scope, reset: reset}
 		for _, s := range ins {
 			next.In = append(next.In, Pin{Name: s, Nets: []string{s}})
 		}
