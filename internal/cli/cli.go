@@ -109,11 +109,19 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "sprout: %v\n", err)
 		return 1
 	}
-	if err := tui.Run(s.Design, cfg, s.UI); err != nil {
+	if err := tui.Run(s.Design, cfg, uiOptions(s, cfg)); err != nil {
 		fmt.Fprintf(stderr, "sprout: %v\n", err)
 		return 1
 	}
 	return 0
+}
+
+// uiOptions combines the command line with the settings file: --grow or
+// loading.full_grow waits for the loading screen's tree.
+func uiOptions(s *Settings, cfg config.Config) tui.UI {
+	ui := s.UI
+	ui.FullGrow = ui.FullGrow || cfg.Loading.FullGrow
+	return ui
 }
 
 // splitAttached turns the attached forms "-DNAME=1" and "-Idir" into

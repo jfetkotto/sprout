@@ -174,10 +174,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 		if m.loading {
-			if msg.String() == "q" {
-				return m, tea.Quit
-			}
-			return m, nil
+			return m, m.loadingKey(msg)
 		}
 		cmd := m.key(msg)
 		m.syncInfo()
@@ -193,6 +190,20 @@ const growPause = 10
 // growHold is the frame a waiting design is shown at.
 func (m *Model) growHold() int {
 	return int(math.Ceil(float64(tree.maxDist)/growPerFrame)) + growPause
+}
+
+// loadingKey handles a key on the loading screen: esc quits, and any other
+// key stops waiting for the tree, showing the design as soon as it is ready
+// (at once if it already is).
+func (m *Model) loadingKey(k tea.KeyPressMsg) tea.Cmd {
+	if k.String() == "esc" {
+		return tea.Quit
+	}
+	m.fullGrow = false
+	if m.loaded != nil {
+		m.finishLoading(*m.loaded)
+	}
+	return nil
 }
 
 // finishLoading shows a loaded design.
