@@ -361,8 +361,8 @@ function key(e, k) {
   if (S.searching) return searchKey(e, k);
   if (S.help) {
     switch (k) {
-      case "j": case "down": $("help-box").scrollTop += rowH; break;
-      case "k": case "up": $("help-box").scrollTop -= rowH; break;
+      case "j": case "down": $("help-body").scrollTop += rowH; break;
+      case "k": case "up": $("help-body").scrollTop -= rowH; break;
       default: S.help = false;
     }
     return;
