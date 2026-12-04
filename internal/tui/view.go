@@ -262,11 +262,11 @@ func (m *Model) infoLines(w int) []string {
 	section("localparams", locals)
 	for _, p := range params {
 		if p.Overridden {
-			out = append(out, "", m.st.label.Render("* set by the instantiation"))
+			out = append(out, m.st.label.Render(" * set by the instantiation"))
 			break
 		}
 	}
-	return out
+	return append(out, m.registerLines(n)...)
 }
 
 // wrap breaks s into lines of at most w cells, preferring to break after a
@@ -369,4 +369,46 @@ func (m *Model) showCmd() string {
 		}
 	}
 	return s
+}
+
+// registerLines lists the registers of a node: the variables its own code
+// assigns in clocked processes, with this instance's widths. The clock is
+// given once when every register shares it, else on each row.
+func (m *Model) registerLines(n *hier.Node) []string {
+	regs := n.Registers()
+	if len(regs) == 0 {
+		return nil
+	}
+	nameW, typeW, bitsW := 0, 0, 0
+	clock, oneClock := regs[0].Clock, true
+	for _, r := range regs {
+		nameW = max(nameW, len(r.Name))
+		typeW = max(typeW, len(r.Type))
+		bitsW = max(bitsW, len(fmt.Sprint(r.Bits)))
+		oneClock = oneClock && r.Clock == clock
+	}
+	head := fmt.Sprintf("%d bits", n.RegisterBits())
+	if oneClock && clock != "" {
+		head += ", clock " + clock
+	}
+	out := []string{"", m.st.label.Render("registers") + "  " + head}
+	for _, r := range regs {
+		bits := "?"
+		if r.Bits > 0 {
+			bits = fmt.Sprint(r.Bits)
+		}
+		line := fmt.Sprintf("  %-*s %s %*s", nameW, r.Name, m.st.param.Render(fmt.Sprintf("%-*s", typeW, r.Type)), bitsW, bits)
+		var notes []string
+		if r.Port {
+			notes = append(notes, "port")
+		}
+		if !oneClock && r.Clock != "" {
+			notes = append(notes, "@"+r.Clock)
+		}
+		if len(notes) > 0 {
+			line += m.st.label.Render("  " + strings.Join(notes, " "))
+		}
+		out = append(out, line)
+	}
+	return out
 }
