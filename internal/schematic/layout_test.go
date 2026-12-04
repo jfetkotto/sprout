@@ -110,7 +110,7 @@ func TestShapes(t *testing.T) {
 	d, _ := drawing(t)
 	out := text(d)
 	for _, want := range []string{
-		"count[7:0]", "┤D   Q├", "┤>    │", "┤R    │", // a flop with a reset
+		"count[7:0]", "┤D   Q├", "┤>    │", "○R    │", // a flop with a reset on negedge
 		"always_ff logic", ".-~~-", "'-..-", // a cloud
 		"┌─ u_buf ", "│ sch_buf", "┤a", "y├", // an instance
 		"clk ▸", "▸ hit", // ports

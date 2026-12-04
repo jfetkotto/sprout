@@ -341,7 +341,8 @@ func vecBox(cl *hier.Cell) *node {
 
 // vecFlop draws a register as the usual flip-flop: a box with D and Q, the
 // clock as a triangle on its edge, and R for an asynchronous reset, its
-// name and range above.
+// name and range above. A clock or reset acting on a falling edge has a
+// bubble just outside the edge, where its wire arrives.
 func vecFlop(cl *hier.Cell) *node {
 	title := cl.Name
 	if i := strings.IndexByte(cl.Label, '['); i >= 0 {
@@ -376,6 +377,9 @@ func vecFlop(cl *hier.Cell) *node {
 		fmt.Fprintf(&b.sb, `<rect class="flop-shape" x="%s" y="%s" width="%s" height="%s"/>`, num(x0), num(yt), num(x1-x0), num(yb-yt))
 		for i, p := range cl.In {
 			yy := mid(y + n.in[i].dy)
+			if p.Inverted {
+				fmt.Fprintf(&b.sb, `<circle class="flop-shape bubble" cx="%s" cy="%s" r="3"/>`, num(x0-3), num(yy))
+			}
 			if p.Clock {
 				b.path("clock", fmt.Sprintf("M%s %sl7 5l-7 5", num(x0), num(yy-5)))
 				b.pin(x0, yy, "", obj, i+1)

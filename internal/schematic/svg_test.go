@@ -165,3 +165,26 @@ func TestCloudPath(t *testing.T) {
 		t.Errorf("cloud path %q", p)
 	}
 }
+
+// A flop with a negedge reset has one bubble, on its R pin's row.
+func TestFlopBubble(t *testing.T) {
+	s := schematics(t)["sch_top"]
+	var count *hier.Cell
+	for _, c := range s.Cells {
+		if c.Kind == hier.CellFlop && c.Name == "count" {
+			count = c
+		}
+	}
+	n := vecFlop(count)
+	var b svgWriter
+	n.svg(&b, 0, 0, 0)
+	out := b.sb.String()
+	if strings.Count(out, `class="flop-shape bubble"`) != 1 {
+		t.Fatalf("bubbles in %s", out)
+	}
+	// The R pin is the third input.
+	cy := fmt.Sprintf(`cy="%s"`, num(mid(n.in[2].dy)))
+	if !strings.Contains(out, `<circle class="flop-shape bubble" cx="`+num(mid(0)-3)+`" `+cy) {
+		t.Errorf("bubble not on R: %s", out)
+	}
+}
