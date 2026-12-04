@@ -42,10 +42,10 @@ func TestRegisters(t *testing.T) {
 	// latch, the always_comb variable and the net are left out, and flag
 	// belongs to the generate block.
 	want := []Register{
-		{Name: "q", Type: "logic [7:0]", Bits: 8, Port: true, Clock: "clk", Line: 5},
-		{Name: "a", Type: "logic [7:0]", Bits: 8, Clock: "clk", Line: 8},
-		{Name: "b", Type: "logic [7:0]", Bits: 8, Clock: "clk", Line: 8},
-		{Name: "cnt", Type: "logic [2:0]", Bits: 3, Clock: "clk", Line: 9},
+		{Name: "q", Type: "logic [7:0]", Bits: 8, Port: true, Clock: "clk", Edge: "posedge", Line: 5},
+		{Name: "a", Type: "logic [7:0]", Bits: 8, Clock: "clk", Edge: "posedge", Line: 8},
+		{Name: "b", Type: "logic [7:0]", Bits: 8, Clock: "clk", Edge: "posedge", Line: 8},
+		{Name: "cnt", Type: "logic [2:0]", Bits: 3, Clock: "clk", Edge: "negedge", Line: 9},
 	}
 	if got := wide.Registers(); !slices.Equal(got, want) {
 		t.Errorf("u_wide registers:\n got %+v\nwant %+v", got, want)

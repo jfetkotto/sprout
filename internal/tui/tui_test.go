@@ -656,7 +656,8 @@ func TestRegistersInInfoPane(t *testing.T) {
 	}
 	keys(m, "/u_wide<enter>")
 	all := strings.Join(screen(m), "\n")
-	for _, want := range []string{"4 registers, 27 flip-flops, all on clk", "q   logic [7:0] 8  port", "cnt logic [2:0] 3"} {
+	// q, a and b are on the rising edge of clk and cnt on the falling one.
+	for _, want := range []string{"4 registers, 27 flip-flops, multi clock", "q   logic [7:0] 8  port  ↑clk", "cnt logic [2:0] 3        ↓clk"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("pane lacks %q:\n%s", want, all)
 		}
@@ -768,19 +769,24 @@ func TestScrollInfoShortOrHidden(t *testing.T) {
 }
 
 func TestRegisterHeading(t *testing.T) {
-	r := func(clock string) hier.Register { return hier.Register{Clock: clock} }
+	r := func(clock, edge string) hier.Register { return hier.Register{Clock: clock, Edge: edge} }
+	up := r("clk", "posedge")
 	for _, c := range []struct {
 		regs  []hier.Register
 		flops int
 		want  string
 	}{
-		{[]hier.Register{r("clk")}, 8, "1 register, 8 flip-flops, on clk"},
-		{[]hier.Register{r("clk")}, 1, "1 register, 1 flip-flop, on clk"},
-		{[]hier.Register{r("clk"), r("clk"), r("clk")}, 24, "3 registers, 24 flip-flops, all on clk"},
-		{[]hier.Register{r("clk_a"), r("clk_b"), r("clk_a")}, 9, "3 registers, 9 flip-flops, on 2 clocks"},
+		{[]hier.Register{up}, 8, "1 register, 8 flip-flops, clocked by ↑clk"},
+		{[]hier.Register{up}, 1, "1 register, 1 flip-flop, clocked by ↑clk"},
+		{[]hier.Register{r("clk", "negedge")}, 1, "1 register, 1 flip-flop, clocked by ↓clk"},
+		{[]hier.Register{r("clk", "edge")}, 1, "1 register, 1 flip-flop, clocked by ↕clk"},
+		{[]hier.Register{up, up, up}, 24, "3 registers, 24 flip-flops, all clocked by ↑clk"},
+		{[]hier.Register{r("clk_a", "posedge"), r("clk_b", "posedge")}, 9, "2 registers, 9 flip-flops, multi clock"},
+		// Both edges of one clock are two clockings.
+		{[]hier.Register{up, r("clk", "negedge")}, 2, "2 registers, 2 flip-flops, multi clock"},
 		// A clock that is not a plain name is not guessed at.
-		{[]hier.Register{r("clk"), r("")}, 2, "2 registers, 2 flip-flops"},
-		{[]hier.Register{r("")}, 4, "1 register, 4 flip-flops"},
+		{[]hier.Register{up, r("", "posedge")}, 2, "2 registers, 2 flip-flops"},
+		{[]hier.Register{r("", "")}, 4, "1 register, 4 flip-flops"},
 	} {
 		if got := registerHeading(c.regs, c.flops); got != c.want {
 			t.Errorf("registerHeading(%v, %d) = %q, want %q", c.regs, c.flops, got, c.want)
