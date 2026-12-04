@@ -425,11 +425,28 @@ func TestDragDivider(t *testing.T) {
 
 func TestClickAndWheel(t *testing.T) {
 	m := newModel(t)
-	m.Update(tea.MouseClickMsg{X: 5, Y: 2, Button: tea.MouseLeft})
+	click := func(x, y int) { m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft}) }
+
+	click(5, 2) // g[1]: selected and opened
 	at(t, m, "top.g[1]")
-	m.Update(tea.MouseClickMsg{X: 5, Y: 15, Button: tea.MouseLeft}) // below the last row
+	if !m.expanded[m.current().Index] || len(m.rows) != 6 {
+		t.Fatalf("click should open g[1]: rows %d", len(m.rows))
+	}
+	click(5, 3) // g[1].u_leaf, a leaf: selected, nothing opens
+	at(t, m, "top.g[1].u_leaf")
+	if len(m.rows) != 6 {
+		t.Errorf("clicking a leaf changed the rows: %d", len(m.rows))
+	}
+	click(5, 2) // g[1] again: closed
 	at(t, m, "top.g[1]")
-	m.Update(tea.MouseClickMsg{X: 80, Y: 0, Button: tea.MouseLeft}) // in the detail pane
+	if m.expanded[m.current().Index] || len(m.rows) != 5 {
+		t.Errorf("second click should close g[1]: rows %d", len(m.rows))
+	}
+	click(5, 15) // below the last row
+	at(t, m, "top.g[1]")
+	click(80, 0) // in the detail pane
+	at(t, m, "top.g[1]")
+	m.Update(tea.MouseClickMsg{X: 5, Y: 0, Button: tea.MouseRight}) // only the left button
 	at(t, m, "top.g[1]")
 
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 5})
