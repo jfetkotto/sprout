@@ -18,7 +18,7 @@ const usage = `sprout: Structural Peek at RTL Organisation and UPF Topology
 Usage:
   sprout [flags] [files...]   browse the elaborated hierarchy in the terminal
   sprout init                 write the default settings file to edit
-  sprout gui [flags]          browse it in a web browser (not implemented yet)
+  sprout gui [flags]          browse it in a web browser
   sprout version              print the version
 
 Flags:
@@ -29,6 +29,10 @@ Flags:
   -I dir           add an include directory (repeatable)
   -D name[=value]  define a macro (repeatable)
   --config file    settings file (default: ~/.config/sprout/config.yaml)
+
+Flags of sprout gui only:
+  --addr host:port listen here (default: a free port on localhost)
+  --no-open        print the address without opening a browser
 
 Example:
   sprout -f filelists/soc.f --top soc_top
@@ -43,12 +47,22 @@ func (l *listFlag) Set(s string) error { *l = append(*l, s); return nil }
 type Settings struct {
 	Design     design.Options
 	ConfigPath string
+	// Addr and NoOpen are sprout gui's: where to listen, and whether to
+	// leave opening a browser to the user.
+	Addr   string
+	NoOpen bool
 }
 
 // Parse reads the flags of the terminal browser. It returns flag.ErrHelp for
 // -h, after printing the usage.
 func Parse(args []string, stderr io.Writer) (*Settings, error) {
-	fs := flag.NewFlagSet("sprout", flag.ContinueOnError)
+	return parse("sprout", args, stderr, false)
+}
+
+// parse reads the flags of the terminal browser, and with gui set those of
+// sprout gui too.
+func parse(name string, args []string, stderr io.Writer, gui bool) (*Settings, error) {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() { fmt.Fprint(stderr, usage) }
 	var lists, tops, incs, defs listFlag
@@ -57,6 +71,12 @@ func Parse(args []string, stderr io.Writer) (*Settings, error) {
 	fs.Var(&incs, "I", "")
 	fs.Var(&defs, "D", "")
 	cfgPath := fs.String("config", "", "")
+	var addr string
+	var noOpen bool
+	if gui {
+		fs.StringVar(&addr, "addr", "", "")
+		fs.BoolVar(&noOpen, "no-open", false, "")
+	}
 	if err := fs.Parse(splitAttached(args)); err != nil {
 		return nil, err
 	}
@@ -69,6 +89,8 @@ func Parse(args []string, stderr io.Writer) (*Settings, error) {
 			Tops:        tops,
 		},
 		ConfigPath: *cfgPath,
+		Addr:       addr,
+		NoOpen:     noOpen,
 	}
 	if len(lists) == 0 && fs.NArg() == 0 {
 		return nil, errors.New("no design given: use -f <filelist> or name source files")
@@ -88,15 +110,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "sprout: %v\n\n%s", err, usage)
 		return 2
 	}
-	path, required := s.ConfigPath, true
-	if path == "" {
-		required = false
-		if path, err = config.DefaultPath(); err != nil {
-			fmt.Fprintf(stderr, "sprout: %v\n", err)
-			return 2
-		}
-	}
-	cfg, err := config.Load(path, required)
+	cfg, err := loadConfig(s)
 	if err != nil {
 		fmt.Fprintf(stderr, "sprout: %v\n", err)
 		return 2
@@ -110,6 +124,19 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// loadConfig reads the settings file given with --config, which must
+// exist, or else the default one, if there is one.
+func loadConfig(s *Settings) (config.Config, error) {
+	if s.ConfigPath != "" {
+		return config.Load(s.ConfigPath, true)
+	}
+	path, err := config.DefaultPath()
+	if err != nil {
+		return config.Config{}, err
+	}
+	return config.Load(path, false)
 }
 
 // splitAttached turns the attached forms "-DNAME=1" and "-Idir" into

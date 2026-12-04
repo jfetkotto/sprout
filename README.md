@@ -5,10 +5,10 @@
 **S**tructural **P**eek at **R**TL **O**rganisation and **U**PF **T**opology.
 
 sprout browses the elaborated instance hierarchy of a SystemVerilog design
-in the terminal, with vim keys. It uses [svparse v2](https://github.com/jfetkotto/svparse)
+in the terminal, with vim keys, or in a web browser. It uses [svparse v2](https://github.com/jfetkotto/svparse)
 for full elaboration: parameters are resolved, generate loops and ifs are
 unrolled, and interfaces show up as instances. Power intent from UPF is
-planned; a browser-based GUI (`sprout gui`) is reserved but not built yet.
+planned.
 
 ## Usage
 
@@ -167,6 +167,38 @@ scroll with the wheel: it scrolls whichever pane the pointer is over. sprout cap
 your terminal's override key while dragging (shift in most terminals, option
 in iTerm2 and Terminal.app).
 
+### Web browser
+
+```sh
+sprout gui -f filelists/soc.f --top soc_top
+```
+
+`sprout gui` takes the same flags, loads the design, then serves the browser
+as a web page on a free port of `localhost` and opens it in your default web
+browser. It stops on `ctrl-c`.
+
+| Flag | Meaning |
+|---|---|
+| `--addr host:port` | listen here instead, such as `localhost:8080` |
+| `--no-open` | print the address without opening a browser |
+
+The page shows the same windows, info pane, status bar and window bar, in
+the theme's colours, with the same keys and mouse actions, except that `q`
+does nothing (close the tab instead).
+
+Its schematic window draws in vector graphics, with the usual symbols:
+instances are rectangles, generate blocks dashed ones, registers flip-flops
+with the clock's triangle, logic a cloud, and inside logic, AND, OR, XOR and
+NOT are gate symbols (with a bubble for an inverted one), a multiplexer a
+trapezoid with its select coming up from below, and other operators boxes.
+Wires join at dots. Everything in the terminal's schematic works the same
+way, and the drawing also zooms: `+` and `-`, `=` to fit it to the window,
+or the wheel with `ctrl` (or a trackpad's pinch), round the pointer. The
+wheel alone pans, sideways with `shift`. Outside macOS, browsers keep `ctrl-w` to close the
+tab, so drag the divider to resize the panes there. The server answers only
+requests addressed to `localhost`, unless `--addr` names another interface,
+so other web sites cannot read the design through your browser.
+
 ## Configuration
 
 `~/.config/sprout/config.yaml` (or `$XDG_CONFIG_HOME/sprout/config.yaml`) sets
@@ -223,9 +255,9 @@ silently ignored.
 | `internal/design` | file lists, parsing and elaboration through svparse's public packages |
 | `internal/hier` | sprout's own hierarchy model, independent of svparse types; UPF data will attach here |
 | `internal/config` | `config.yaml` |
-| `internal/schematic` | lays out a node's netlist as a schematic with routed wires |
+| `internal/schematic` | lays out a node's netlist as a schematic with routed wires, in text or SVG |
 | `internal/tui` | the bubbletea browser |
-| `internal/gui` | the future web browser interface (a stub) |
+| `internal/gui` | the web browser: an HTTP server and an embedded page |
 
 ## Development
 

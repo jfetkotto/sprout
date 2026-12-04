@@ -7,7 +7,6 @@ import (
 	"os"
 
 	"github.com/jfetkotto/sprout/internal/cli"
-	"github.com/jfetkotto/sprout/internal/gui"
 	"github.com/jfetkotto/sprout/internal/version"
 )
 
@@ -17,7 +16,7 @@ func main() {
 		case "init":
 			os.Exit(cli.Init(os.Args[2:], os.Stdout, os.Stderr))
 		case "gui":
-			os.Exit(gui.Run(os.Args[2:], os.Stdout, os.Stderr))
+			os.Exit(cli.Gui(os.Args[2:], os.Stdout, os.Stderr))
 		case "version":
 			fmt.Println("sprout", version.String())
 			os.Exit(0)
