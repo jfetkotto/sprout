@@ -25,20 +25,21 @@ sprout -f filelists/soc.f --top soc_top
 Source files can also be named directly after the flags. `sprout version`
 prints the version.
 
-The design loads in the background (about a second for 16,000 files) while a
-tree grows from a seed on the loading screen: the trunk rises, branches spread
+The design loads in the background (about a second for 16,000 files) behind
+a line of progress text; `q`, `esc` or `ctrl-c` quits. When it is ready the
+browser opens.
+
+For something livelier, set `loading.whimsical_loading: true` (below). A tree
+then grows from a seed on the loading screen: the trunk rises, branches spread
 and the canopy fills in, and if elaboration is still going once it is grown,
 its leaves rustle. Behind it the sun rises, its rays twinkling, birds flap
 across the sky and clouds drift slowly by, the higher ones smaller and
-slower, as if further off. On a narrower terminal the sun is left out, and one too small
-for the tree shows the progress text alone. `q`, `esc` or `ctrl-c` quits at
-any point.
-
-Once the design has loaded, the loading screen stays up and says what was
-elaborated (`✓ Elaborated soc_top: 128 instances from 40 files`); press any
-other key to go on to the browser. A key pressed while it is still loading
-goes on as soon as it is ready. Set `loading.wait_for_key: false` (below) to
-open the browser as soon as the design is ready instead.
+slower, as if further off. On a narrower terminal the sun is left out, and
+one too small for the tree shows the text alone. Once the design has loaded
+the scene stays up and says what was elaborated (`✓ Elaborated soc_top: 128
+instances from 40 files`); press any key but `q` and `esc` to go on to the
+browser. A key pressed while it is still loading goes on as soon as it is
+ready.
 
 svparse is error-tolerant, so a design with errors still shows whatever
 elaborated; the status bar counts errors (`E`) and warnings (`W`).
@@ -137,7 +138,7 @@ theme:
   sky_cloud: "#cdd6f4"
 
 loading:
-  wait_for_key: true      # false opens the browser as soon as the design loads
+  whimsical_loading: false  # true grows a tree while loading, then waits for a key
 
 layout:
   info_width: 0           # starting width of the info pane; 0 sizes it from the terminal
