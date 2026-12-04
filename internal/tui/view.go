@@ -439,6 +439,13 @@ func (m *Model) statusLine() string {
 	}
 
 	space := m.width - ansi.StringWidth(r)
+	if m.msg == "" && m.win == schematicWin && ansi.StringWidth(left) > space && space > 1 {
+		// The end names what is selected, so drop the start of the path
+		// instead.
+		l, _ := m.schStatus()
+		l = ansi.TruncateLeft(l, ansi.StringWidth(l)-(space-2), "…")
+		left = st.Render(" " + l)
+	}
 	left = fit(left, max(space, 0))
 	if pad := space - ansi.StringWidth(left); pad > 0 {
 		left += st.Render(strings.Repeat(" ", pad))

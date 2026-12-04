@@ -142,7 +142,9 @@ sideways wheel) left and right.
 Click a wire to highlight its net; its name is written along it, wherever
 there is room on a straight stretch of wire, and the info pane lists what
 drives it and where it goes. A second click on a crossing picks the other
-wire. Click a
+wire. The status bar names what is selected after the module's path (an
+instance with its module, or the highlighted net), shortening the path
+rather than the name when the window is narrow. Click a
 pin's name to follow its signal: an input goes to what drives it, an output
 to its loads, one after another on each click. Following crosses the
 hierarchy: an instance's pin goes down to the port inside, and a port goes up

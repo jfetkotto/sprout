@@ -468,7 +468,25 @@ function schStatusLeft() {
   if (SC.node < 0) return "";
   let s = pathOf(SC.node);
   if (SC.cloud >= 0) s += ` › ${SC.data.cloudName} (line ${SC.data.cloudLine})`;
+  const what = schShown();
+  if (what) s += ` › ${what}`;
   return s;
+}
+
+// schShown names what is selected, or with nothing selected the highlighted
+// net, for the status line, so it can be read without the info pane: an
+// instance with its module, a gate or constant by its symbol, a port or net
+// marked as one.
+function schShown() {
+  const o = selObj();
+  if (o) {
+    if (o.kind === "port") return `port ${o.name}`;
+    if (o.kind === "instance") return `${o.name} (${o.label})`;
+    if (o.kind === "gate" || o.kind === "const") return o.label;
+    return o.name;
+  }
+  if (SC.data && SC.net >= 0) return `net ${SC.data.nets[SC.net].name}`;
+  return "";
 }
 
 function schStatusRight() {
