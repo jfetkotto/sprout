@@ -19,7 +19,7 @@ type styles struct {
 	skySun, skyRays, skyBird, skyCloud         color.Color
 }
 
-func newStyles(t config.Theme) styles {
+func newStyles(t config.Theme, sc config.SceneColours) styles {
 	c := lipgloss.Color
 	fg := func(s string) lipgloss.Style { return lipgloss.NewStyle().Foreground(c(s)) }
 	status := lipgloss.NewStyle().Foreground(c(t.StatusFG)).Background(c(t.StatusBG))
@@ -38,13 +38,13 @@ func newStyles(t config.Theme) styles {
 		label:      fg(t.Label),
 		title:      fg(t.Instance).Bold(true),
 		errText:    fg(t.Error),
-		treeTrunk:  c(t.TreeTrunk),
-		treeLeaf:   c(t.TreeLeaf),
-		treeShade:  c(t.TreeShade),
-		treeGround: c(t.TreeGround),
-		skySun:     c(t.SkySun),
-		skyRays:    c(t.SkyRays),
-		skyBird:    c(t.SkyBird),
-		skyCloud:   c(t.SkyCloud),
+		treeTrunk:  c(sc.TreeTrunk),
+		treeLeaf:   c(sc.TreeLeaf),
+		treeShade:  c(sc.TreeShade),
+		treeGround: c(sc.TreeGround),
+		skySun:     c(sc.SkySun),
+		skyRays:    c(sc.SkyRays),
+		skyBird:    c(sc.SkyBird),
+		skyCloud:   c(sc.SkyCloud),
 	}
 }
