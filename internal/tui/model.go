@@ -30,15 +30,16 @@ type Model struct {
 	opts design.Options
 	st   styles
 
-	// Loading. With waitKey, a loaded design waits in loaded, the loading
-	// screen still up, until a key is pressed; keyed records a key pressed
+	// Loading. whimsical (whimsical_loading in the config) draws the scene
+	// and, once the design has loaded, keeps it in loaded with the loading
+	// screen still up until a key is pressed; keyed records a key pressed
 	// before it had loaded, which shows it as soon as it has.
-	loading bool
-	spin    int
-	err     error
-	waitKey bool
-	keyed   bool
-	loaded  *loadedMsg
+	loading   bool
+	spin      int
+	err       error
+	whimsical bool
+	keyed     bool
+	loaded    *loadedMsg
 
 	// The design.
 	tree               *hier.Tree
@@ -99,7 +100,7 @@ func New(opts design.Options, cfg config.Config) *Model {
 		loading:   true,
 		searchDir: 1,
 		infoW:     cfg.Layout.InfoWidth,
-		waitKey:   cfg.Loading.WaitForKey,
+		whimsical: cfg.Loading.WhimsicalLoading,
 		hideInfo:  !cfg.Layout.ShowInfo,
 	}
 }
@@ -147,7 +148,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.err = msg.err
 			return m, tea.Quit
 		}
-		if m.waitKey && !m.keyed {
+		if m.whimsical && !m.keyed {
 			m.loaded = &msg // the loading screen stays until a key
 			return m, nil
 		}
