@@ -14,6 +14,7 @@ type styles struct {
 	status, statusErr, statusWarn  lipgloss.Style
 	border, guide, label, title    lipgloss.Style
 	errText                        lipgloss.Style
+	macro, unresolved              lipgloss.Style
 
 	treeTrunk, treeLeaf, treeShade, treeGround color.Color
 	skySun, skyRays, skyBird, skyCloud         color.Color
@@ -38,6 +39,8 @@ func newStyles(t config.Theme, sc config.SceneColours) styles {
 		label:      fg(t.Label),
 		title:      fg(t.Instance).Bold(true),
 		errText:    fg(t.Error),
+		macro:      fg(t.Macro),
+		unresolved: fg(t.Unresolved),
 		treeTrunk:  c(sc.TreeTrunk),
 		treeLeaf:   c(sc.TreeLeaf),
 		treeShade:  c(sc.TreeShade),

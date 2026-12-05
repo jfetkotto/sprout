@@ -115,7 +115,7 @@ func TestInfo(t *testing.T) {
 	if !slices.Equal(in.Tops, []string{"top"}) || in.Instances != 8 || in.Files != 2 || in.LoadMS != 1500 {
 		t.Errorf("info = %+v", in)
 	}
-	if in.Theme["match"] != config.Default().Theme.Match || len(in.Theme) != 14 {
+	if in.Theme["match"] != config.Default().Theme.Match || len(in.Theme) != 16 {
 		t.Errorf("theme = %v", in.Theme)
 	}
 }
@@ -329,5 +329,46 @@ func TestTrace(t *testing.T) {
 	}
 	if code := get(t, h, "/api/trace/0?to=up&net=clk", &tr); code != http.StatusBadRequest {
 		t.Errorf("bad to: status %d", code)
+	}
+}
+
+func TestBlackBoxes(t *testing.T) {
+	res, err := design.Load(context.Background(), design.Options{
+		Files:   []string{filepath.Join("..", "hier", "testdata", "sch_blackbox.sv")},
+		LibDirs: []string{filepath.Join("..", "hier", "testdata", "lib")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := hier.Build(res.Design, res.LibFiles...)
+	h := newHandler(Options{Tree: tr, Result: res, Theme: config.Default().Theme}, true)
+	var in infoJSON
+	get(t, h, "/api/info", &in)
+	if in.Unresolved != 5 || in.Theme["macro"] == "" || in.Theme["unresolved"] == "" {
+		t.Errorf("info = %+v", in)
+	}
+	var tj treeJSON
+	get(t, h, "/api/tree", &tj)
+	var macros, boxes int
+	for _, v := range tj.Tone {
+		switch v {
+		case "macro":
+			macros++
+		case "unresolved":
+			boxes++
+		}
+	}
+	if macros != 1 || boxes != 5 {
+		t.Errorf("tones = %v", tj.Tone)
+	}
+	var n nodeJSON
+	get(t, h, "/api/node/1", &n)
+	if n.Name != "u_cell" || n.Tone != "unresolved" || n.Module != "cellx" {
+		t.Errorf("node 1 = %+v", n)
+	}
+	var s schematicJSON
+	get(t, h, "/api/schematic/0", &s)
+	if !strings.Contains(s.SVG, "inst unresolved") || !strings.Contains(s.SVG, "inst macro") {
+		t.Errorf("svg lacks the tone classes")
 	}
 }

@@ -38,3 +38,14 @@ func TestParseHelp(t *testing.T) {
 		t.Errorf("bad flag exit = %d", code)
 	}
 }
+
+func TestParseLibraries(t *testing.T) {
+	s, err := Parse([]string{"-f", "a.f", "-l", "tech.f", "--lib", "ana.f", "-y", "cells", "-y", "pads"}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := s.Design
+	if !slices.Equal(d.Libs, []string{"tech.f", "ana.f"}) || !slices.Equal(d.LibDirs, []string{"cells", "pads"}) {
+		t.Errorf("design options = %+v", d)
+	}
+}

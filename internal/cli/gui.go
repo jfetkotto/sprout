@@ -55,7 +55,7 @@ func Gui(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "sprout gui: %v\n", err)
 		return 1
 	}
-	tree := hier.Build(res.Design)
+	tree := hier.Build(res.Design, res.LibFiles...)
 	took := time.Since(start)
 	fmt.Fprintln(stdout, summary(tree, res, took))
 

@@ -26,6 +26,11 @@ Flags:
                    paths are relative to the list (repeatable)
   --top module     elaborate this module as a root (repeatable); by default
                    every module nothing instantiates
+  -l, --lib list   read a library list: models of cells the design uses;
+                   files it names that are missing are warnings (repeatable)
+  -y dir           a library directory: a module the design uses but does
+                   not define is read from dir/<module>.v (or .sv; a list's
+                   +libext+ sets the extensions) (repeatable)
   -I dir           add an include directory (repeatable)
   -D name[=value]  define a macro (repeatable)
   --config file    settings file (default: ~/.config/sprout/config.yaml)
@@ -65,8 +70,11 @@ func parse(name string, args []string, stderr io.Writer, gui bool) (*Settings, e
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() { fmt.Fprint(stderr, usage) }
-	var lists, tops, incs, defs listFlag
+	var lists, libs, libDirs, tops, incs, defs listFlag
 	fs.Var(&lists, "f", "")
+	fs.Var(&libs, "l", "")
+	fs.Var(&libs, "lib", "")
+	fs.Var(&libDirs, "y", "")
 	fs.Var(&tops, "top", "")
 	fs.Var(&incs, "I", "")
 	fs.Var(&defs, "D", "")
@@ -83,6 +91,8 @@ func parse(name string, args []string, stderr io.Writer, gui bool) (*Settings, e
 	s := &Settings{
 		Design: design.Options{
 			Filelists:   lists,
+			Libs:        libs,
+			LibDirs:     libDirs,
 			Files:       fs.Args(),
 			IncludeDirs: incs,
 			Defines:     defs,

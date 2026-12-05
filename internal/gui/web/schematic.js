@@ -273,11 +273,26 @@ async function openSelected() {
   const o = selObj();
   if (!o) return;
   if (o.kind === "logic" && SC.cloud < 0) return showSchematic(SC.node, o.cell);
+  if (o.node >= 0 && isBlackBox(o.node)) return sayBlackBox(o.node);
   if (o.node >= 0) {
     goTo(o.node);
     return showSchematic(o.node);
   }
   say("Only instances, generate blocks and logic open", true);
+}
+
+function sayBlackBox(i) {
+  say(`${T.name[i]} is a black box: module ${T.module[i]} is not defined`, true);
+}
+
+// showInParent shows the schematic of node i's parent with i selected, for a
+// black box, which has no schematic of its own.
+async function showInParent(i) {
+  if (parent[i] < 0) return;
+  await showSchematic(parent[i]);
+  const k = SC.data.objects.findIndex((o) => o.node === i);
+  if (k >= 0) selectObject(k);
+  sayBlackBox(i);
 }
 
 // schUp goes up: out of a cloud's gates, or to the parent, with what it
@@ -381,6 +396,7 @@ function jumpToLoad(ni, dir = 1) {
 async function followDown(o, pin) {
   const p = pin > 0 ? o.in[pin - 1] : pin < 0 ? o.out[-pin - 1] : null;
   if (!p) return;
+  if (o.node >= 0 && isBlackBox(o.node)) return sayBlackBox(o.node);
   // A block's pins are the parent's signals, which it uses by name.
   const outside = p.net >= 0 ? SC.data.nets[p.net].name : "";
   goTo(o.node);

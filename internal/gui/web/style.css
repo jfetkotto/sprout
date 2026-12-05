@@ -5,6 +5,7 @@
   --selected-fg: #1e1e2e; --selected-bg: #89b4fa; --match: #f38ba8;
   --status-fg: #cdd6f4; --status-bg: #313244; --border: #45475a;
   --guide: #585b70; --label: #7f849c; --error: #f38ba8; --warning: #fab387;
+  --macro: #cba6f7; --unresolved: #eba0ac;
   --row: 1.4em;
 }
 * { box-sizing: border-box; }
@@ -29,6 +30,8 @@ body {
 .row.block .name { color: var(--block); }
 .row .name.match { color: var(--match); font-weight: bold; text-decoration: underline; }
 .row .module { color: var(--module); }
+.row.macro:not(.selected) .name, .row.macro:not(.selected) .module { color: var(--macro); }
+.row.unresolved:not(.selected) .name, .row.unresolved:not(.selected) .module { color: var(--unresolved); }
 .row.selected, .row.selected * { background: var(--selected-bg); color: var(--selected-fg); font-weight: bold; text-decoration: none; }
 
 #info h1 { font-size: inherit; margin: 0 0 var(--row); color: var(--instance); }
@@ -37,6 +40,8 @@ body {
 #info td { padding: 0; vertical-align: top; white-space: pre-wrap; word-break: break-all; }
 #info td.k { color: var(--label); width: 10ch; white-space: pre; word-break: normal; }
 #info .module { color: var(--module); }
+#info .module.macro, #info h1.macro { color: var(--macro); }
+#info .module.unresolved, #info h1.unresolved { color: var(--unresolved); }
 #info .param { color: var(--param); }
 #info .label { color: var(--label); }
 #info .star { color: var(--match); }
@@ -55,6 +60,7 @@ body {
 #status-left { overflow: hidden; text-overflow: ellipsis; }
 #status .error { color: var(--error); }
 #status .warning { color: var(--warning); }
+#status .unresolved { color: var(--unresolved); }
 #status-right { flex: none; }
 #status-right span + span { margin-left: 2ch; }
 #status .hint { opacity: 0.6; }
@@ -103,6 +109,10 @@ body {
 .sch .const { fill: var(--param); }
 .sch .box { fill: none; stroke: var(--instance); stroke-width: 1.5; }
 .sch .block .box { stroke: var(--block); stroke-dasharray: 5 3; }
+.sch .macro .box { stroke: var(--macro); }
+.sch .macro .name, .sch .macro .label { fill: var(--macro); }
+.sch .unresolved .box { stroke: var(--unresolved); stroke-dasharray: 2 3; }
+.sch .unresolved .name, .sch .unresolved .label { fill: var(--unresolved); }
 .sch .flop-shape { fill: none; stroke: var(--param); stroke-width: 1.5; }
 .sch .clock { fill: none; stroke: var(--param); stroke-width: 1.2; }
 .sch .flop-shape.bubble { fill: var(--bg); stroke-width: 1.2; }

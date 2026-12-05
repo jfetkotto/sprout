@@ -92,6 +92,12 @@ func kindClass(n *node) string {
 	}
 	switch n.cell.Kind {
 	case hier.CellInstance:
+		switch {
+		case n.cell.Node != nil && n.cell.Node.Unresolved:
+			return "inst unresolved"
+		case n.cell.Node != nil && n.cell.Node.Library:
+			return "inst macro"
+		}
 		return "inst"
 	case hier.CellBlock:
 		return "block"

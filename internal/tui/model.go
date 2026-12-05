@@ -135,7 +135,7 @@ func (m *Model) Init() tea.Cmd {
 		if err != nil {
 			return loadedMsg{err: err}
 		}
-		return loadedMsg{res: res, tree: hier.Build(res.Design), took: time.Since(start)}
+		return loadedMsg{res: res, tree: hier.Build(res.Design, res.LibFiles...), took: time.Since(start)}
 	}
 	return tea.Batch(load, tick())
 }

@@ -29,16 +29,21 @@ type treeJSON struct {
 	Block       []bool   `json:"block"`
 	Depth       []int    `json:"depth"`
 	Descendants []int    `json:"descendants"`
+	// Tone marks the instances that are not the design's own RTL, by index:
+	// "macro" for a library cell, "unresolved" for a black box.
+	Tone map[int]string `json:"tone,omitempty"`
 }
 
 type infoJSON struct {
-	Tops      []string          `json:"tops"`
-	Instances int               `json:"instances"`
-	Files     int               `json:"files"`
-	Errors    int               `json:"errors"`
-	Warnings  int               `json:"warnings"`
-	LoadMS    int64             `json:"loadMs"`
-	Theme     map[string]string `json:"theme"`
+	Tops      []string `json:"tops"`
+	Instances int      `json:"instances"`
+	Files     int      `json:"files"`
+	Errors    int      `json:"errors"`
+	Warnings  int      `json:"warnings"`
+	// Unresolved counts the black boxes.
+	Unresolved int               `json:"unresolved"`
+	LoadMS     int64             `json:"loadMs"`
+	Theme      map[string]string `json:"theme"`
 }
 
 type paramJSON struct {
@@ -62,6 +67,7 @@ type nodeJSON struct {
 	Name        string         `json:"name"`
 	Path        string         `json:"path"`
 	Block       bool           `json:"block"`
+	Tone        string         `json:"tone,omitempty"`
 	DefKind     string         `json:"defKind,omitempty"`
 	Module      string         `json:"module,omitempty"`
 	Instance    string         `json:"instance,omitempty"`
@@ -166,7 +172,7 @@ func loopbackHost(hostport string) bool {
 }
 
 func info(opts Options) infoJSON {
-	out := infoJSON{Instances: len(opts.Tree.All), LoadMS: opts.Took.Milliseconds(), Theme: theme(opts.Theme)}
+	out := infoJSON{Instances: len(opts.Tree.All), LoadMS: opts.Took.Milliseconds(), Theme: theme(opts.Theme), Unresolved: opts.Tree.Unresolved}
 	for _, r := range opts.Tree.Roots {
 		out.Tops = append(out.Tops, r.Name)
 	}
@@ -197,13 +203,30 @@ func tree(t *hier.Tree) treeJSON {
 	for i, nd := range t.All {
 		out.Name[i], out.Module[i], out.Block[i] = nd.Name, nd.Module, nd.Kind == hier.Block
 		out.Depth[i], out.Descendants[i] = nd.Depth, nd.Descendants
+		if t := tone(nd); t != "" {
+			if out.Tone == nil {
+				out.Tone = map[int]string{}
+			}
+			out.Tone[i] = t
+		}
 	}
 	return out
 }
 
+// tone is the class of a node that is not the design's own RTL.
+func tone(n *hier.Node) string {
+	switch {
+	case n.Unresolved:
+		return "unresolved"
+	case n.Library:
+		return "macro"
+	}
+	return ""
+}
+
 func node(n *hier.Node) nodeJSON {
 	out := nodeJSON{
-		Index: n.Index, Name: n.Name, Path: n.Path, Block: n.Kind == hier.Block,
+		Index: n.Index, Name: n.Name, Path: n.Path, Block: n.Kind == hier.Block, Tone: tone(n),
 		DefKind: n.DefKind, Module: n.Module, Children: len(n.Children), Below: n.Descendants,
 		Params: []paramJSON{}, Localparams: []paramJSON{}, Registers: []registerJSON{},
 	}

@@ -89,6 +89,7 @@ const S = {
   help: false,
   errors: 0,
   warnings: 0,
+  unresolved: 0,
 };
 
 const nodeCache = new Map();
@@ -109,6 +110,7 @@ async function start() {
     document.title = "sprout: " + (info.tops || []).join(", ");
     S.errors = info.errors;
     S.warnings = info.warnings;
+    S.unresolved = info.unresolved;
     setTree(tree);
   } catch (e) {
     $("loading").textContent = "Could not load the design: " + e.message;
@@ -119,6 +121,16 @@ async function start() {
   measure();
   layout();
   render();
+}
+
+// tone is "macro" for an instance of a library cell, "unresolved" for a
+// black box (a module defined nowhere), else "".
+function tone(i) {
+  return (T.tone && T.tone[i]) || "";
+}
+
+function isBlackBox(i) {
+  return tone(i) === "unresolved";
 }
 
 function setTree(tree) {
@@ -468,6 +480,7 @@ function startSearch(dir) {
 function setWindow(id) {
   S.win = id;
   layout();
+  if (id === "schematic" && isBlackBox(current())) return showInParent(current());
   if (id === "schematic" && current() !== SC.node) return showSchematic(current());
 }
 
@@ -565,12 +578,13 @@ function renderTree() {
     const row = el("div", "row");
     row.dataset.row = r;
     if (T.block[i]) row.classList.add("block");
+    if (tone(i)) row.classList.add(tone(i));
     if (r === S.cursor) row.classList.add("selected");
     row.append(el("span", "guide", guides(i)), el("span", "mark", marker(i)));
     const name = el("span", "name", T.name[i]);
     if (S.isMatch[i]) name.classList.add("match");
     row.append(name);
-    if (T.module[i]) row.append(el("span", "module", " (" + T.module[i] + ")"));
+    if (T.module[i]) row.append(el("span", "module", " (" + T.module[i] + (isBlackBox(i) ? "?" : "") + ")"));
     frag.append(row);
   }
   tree.replaceChildren(frag);
@@ -606,7 +620,7 @@ async function nodeInfo(i) {
 
 function infoContent(n) {
   const frag = document.createDocumentFragment();
-  frag.append(el("h1", n.block ? "block" : "", n.name));
+  frag.append(el("h1", n.block ? "block" : n.tone || "", n.name));
   const table = el("table");
   const kv = (k, v) => {
     const tr = el("tr");
@@ -618,7 +632,9 @@ function infoContent(n) {
   };
   kv("path", n.path);
   if (n.block) kv("kind", "generate block");
-  else kv(n.defKind, el("span", "module", n.module));
+  else kv(n.defKind, el("span", "module " + (n.tone || ""), n.module));
+  if (n.tone === "unresolved") kv("status", el("span", "module unresolved", "module not found: a black box"));
+  if (n.tone === "macro") kv("source", el("span", "module macro", "library cell"));
   if (n.instance) kv("instance", n.instance);
   if (n.defined) kv("defined", n.defined);
   kv("children", String(n.children));
@@ -642,6 +658,7 @@ function infoContent(n) {
   params("localparams", n.localparams);
   if (n.params.some((p) => p.overridden)) frag.append(el("div", "label", " * set by the instantiation"));
 
+  if (n.tone === "unresolved") frag.append(el("div", "label", "no definition: registers, source and logic are unknown"));
   const regs = n.registers;
   if (regs.length > 0) {
     const s = el("section");
@@ -702,6 +719,7 @@ function renderStatus() {
   }
   if (S.errors > 0) parts.push(el("span", "error", "E" + S.errors));
   if (S.warnings > 0) parts.push(el("span", "warning", "W" + S.warnings));
+  if (S.unresolved > 0) parts.push(el("span", "unresolved", "U" + S.unresolved));
   parts.push(el("span", "", sch ? schStatusRight() : `${S.cursor + 1}/${S.rows.length}`));
   const hint = el("span", "hint", helpHint);
   right.replaceChildren(...parts, hint);

@@ -28,6 +28,12 @@ type Options struct {
 	IncludeDirs []string
 	// Defines are "NAME" or "NAME=VALUE"; they override +define+ in lists.
 	Defines []string
+	// Libs are library lists (ReadLibList): models of cells the design uses.
+	// A file they name that does not exist is a warning, not an error.
+	Libs []string
+	// LibDirs are library directories ("-y"), searched with those the lists
+	// name for a file named after each module that is not defined.
+	LibDirs []string
 	// Tops names the modules to elaborate; empty means every module nothing
 	// instantiates.
 	Tops []string
@@ -38,6 +44,9 @@ type Result struct {
 	Design *elab.Design
 	// Files are the source files read, in compilation order.
 	Files []string
+	// LibFiles are the library files among Files: from "-v", library lists
+	// and library directories. The modules they define are library cells.
+	LibFiles []string
 	// Diagnostics are the problems svparse found while parsing and
 	// elaborating, sorted. The hierarchy is still usable when there are
 	// errors: elaboration keeps whatever it could build.
@@ -59,17 +68,26 @@ func (r *Result) Counts() (errors, warnings int) {
 
 // Check reads the file lists and checks that every source file exists, so
 // a mistyped path is reported before the terminal browser takes the screen.
-// It does not parse anything.
+// A library list must exist, but the files it names may not: those are
+// warnings when the design loads. It does not parse anything.
 func Check(opts Options) error {
-	n := len(opts.Files)
 	files := slices.Clone(opts.Files)
+	n := len(files)
 	for _, fl := range opts.Filelists {
 		l, err := ReadFilelist(fl)
 		if err != nil {
 			return err
 		}
-		n += len(l.Files)
+		n += len(l.Files) + len(l.Libs)
 		files = append(files, l.Files...)
+		for _, s := range l.Libs {
+			files = append(files, s.Path)
+		}
+	}
+	for _, fl := range opts.Libs {
+		if _, err := ReadLibList(fl); err != nil {
+			return err
+		}
 	}
 	if n == 0 {
 		return fmt.Errorf("no source files: give a file list with -f or source files")
@@ -82,31 +100,105 @@ func Check(opts Options) error {
 	return nil
 }
 
+// CodeMissingLibrary is the code of the warning for a library file, list or
+// directory that does not exist.
+const CodeMissingLibrary = "missing-library-file"
+
 // Load reads the file lists and files, parses them in parallel and
 // elaborates the result. It returns an error only when there is nothing to
-// show: a file that cannot be read, no source files, or a top that elaborated
-// to nothing. Problems in the source are diagnostics in the Result.
+// show: a design file that cannot be read, no source files, or a top that
+// elaborated to nothing. Problems in the source, and library files that are
+// missing, are diagnostics in the Result. An instance of a module defined
+// nowhere is kept as a black box.
 func Load(ctx context.Context, opts Options) (*Result, error) {
-	var files, incdirs, defines []string
+	var (
+		files, incdirs, defines, exts []string
+		strict, loose, dirs           []Source
+		set                           diag.Set
+	)
 	incdirs = append(incdirs, opts.IncludeDirs...)
+	add := func(l Filelist) {
+		files = append(files, l.Files...)
+		dirs = append(dirs, l.LibDirs...)
+		exts = append(exts, l.LibExts...)
+		incdirs = append(incdirs, l.IncludeDirs...)
+		defines = append(defines, l.Defines...)
+		for _, m := range l.Missing {
+			set.Add(missingLibrary(m, "file list"))
+		}
+	}
 	for _, fl := range opts.Filelists {
 		l, err := ReadFilelist(fl)
 		if err != nil {
 			return nil, err
 		}
-		files = append(files, l.Files...)
-		incdirs = append(incdirs, l.IncludeDirs...)
-		defines = append(defines, l.Defines...)
+		add(l)
+		strict = append(strict, l.Libs...)
 	}
 	files = append(files, opts.Files...)
-	defines = append(defines, opts.Defines...)
-	if len(files) == 0 {
+	for _, fl := range opts.Libs {
+		l, err := ReadLibList(fl)
+		if err != nil {
+			return nil, err
+		}
+		add(l)
+		loose = append(loose, l.Libs...)
+	}
+	for _, d := range opts.LibDirs {
+		dirs = append(dirs, Source{Path: d})
+	}
+	if len(files)+len(strict)+len(loose) == 0 {
 		return nil, fmt.Errorf("no source files: give a file list with -f or source files")
 	}
+	defines = append(defines, opts.Defines...)
 	macros := DefineMap(defines)
+	inc := includeResolver{dirs: incdirs}
 
-	parsed := parseFiles(files, includeResolver{dirs: incdirs}, macros)
-	var set diag.Set
+	seen := map[string]bool{}
+	fresh := func(p string) bool {
+		k := filepath.Clean(p)
+		if seen[k] {
+			return false
+		}
+		seen[k] = true
+		return true
+	}
+	files = slices.DeleteFunc(files, func(f string) bool { return !fresh(f) })
+	var libFiles []string
+	for _, s := range strict {
+		if fresh(s.Path) {
+			libFiles = append(libFiles, s.Path)
+		}
+	}
+	for _, s := range loose {
+		if _, err := os.Stat(s.Path); err != nil {
+			set.Add(missingLibrary(s, "library file"))
+			continue
+		}
+		if fresh(s.Path) {
+			libFiles = append(libFiles, s.Path)
+		}
+	}
+	var liveDirs []string
+	for _, d := range dirs {
+		if st, err := os.Stat(d.Path); err != nil || !st.IsDir() {
+			set.Add(missingLibrary(d, "library directory"))
+			continue
+		}
+		liveDirs = append(liveDirs, d.Path)
+	}
+
+	parsed := parseFiles(append(slices.Clone(files), libFiles...), inc, macros)
+	if len(liveDirs) > 0 {
+		found := searchLibDirs(parsed, liveDirs, libExts(exts), fresh, func(paths []string) []parsedFile {
+			return parseFiles(paths, inc, macros)
+		})
+		for _, p := range found {
+			parsed = append(parsed, p)
+			libFiles = append(libFiles, p.path)
+		}
+	}
+
 	comp := sema.NewCompilation(sema.Options{})
 	for _, p := range parsed {
 		if p.err != nil {
@@ -118,12 +210,16 @@ func Load(ctx context.Context, opts Options) (*Result, error) {
 	set.AddAll(comp.Diagnostics())
 	set.AddAll(comp.Model().Diagnostics())
 
-	design, ds := elab.Elaborate(ctx, comp, elab.Options{Tops: opts.Tops})
+	tops := opts.Tops
+	if len(tops) == 0 && len(libFiles) > 0 {
+		tops = designTops(comp, files)
+	}
+	design, ds := elab.Elaborate(ctx, comp, elab.Options{Tops: tops, KeepUnresolved: true})
 	set.AddAll(ds)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	res := &Result{Design: design, Files: files, Diagnostics: set.Sorted()}
+	res := &Result{Design: design, Files: append(files, libFiles...), LibFiles: libFiles, Diagnostics: set.Sorted()}
 	if design == nil || len(design.Tops) == 0 {
 		if len(opts.Tops) > 0 {
 			return nil, fmt.Errorf("top %s not found in the design", quoteList(opts.Tops))
@@ -136,6 +232,31 @@ func Load(ctx context.Context, opts Options) (*Result, error) {
 		}
 	}
 	return res, nil
+}
+
+func missingLibrary(s Source, what string) diag.Diagnostic {
+	d := diag.Diagnostic{Code: CodeMissingLibrary, Severity: diag.Warning,
+		Message: fmt.Sprintf("%s %s does not exist; its cells are black boxes", what, s.Path)}
+	if s.List != "" {
+		d.Range = ast.Position{File: s.List, Line: s.Line - 1, EndLine: s.Line - 1}
+	}
+	return d
+}
+
+// designTops are the modules nothing instantiates, among those defined in the
+// design's own files: a library supplies cells, never a top.
+func designTops(comp *sema.Compilation, files []string) []string {
+	own := map[string]bool{}
+	for _, f := range files {
+		own[filepath.Clean(f)] = true
+	}
+	var out []string
+	for _, d := range comp.Tops() {
+		if own[filepath.Clean(d.File)] {
+			out = append(out, d.Name)
+		}
+	}
+	return out
 }
 
 func quoteList(names []string) string {
@@ -174,6 +295,7 @@ func (r includeResolver) Resolve(includedPath, fromFile string) (text, resolvedP
 }
 
 type parsedFile struct {
+	path  string
 	file  *ast.File
 	diags []diag.Diagnostic
 	err   error
@@ -204,7 +326,7 @@ func parseFiles(files []string, res includeResolver, macros map[string]string) [
 func parseFile(path string, res includeResolver, macros map[string]string) parsedFile {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return parsedFile{err: err}
+		return parsedFile{path: path, err: err}
 	}
 	pre := preprocessor.PreprocessDetailed(path, string(data), res,
 		preprocessor.Options{InitialMacros: macros})
@@ -212,5 +334,5 @@ func parseFile(path string, res includeResolver, macros map[string]string) parse
 	var set diag.Set
 	set.AddAll(diag.FromPreprocessor(pre.Errors))
 	set.AddAll(diag.FromParser(perrs))
-	return parsedFile{file: file, diags: set.Sorted()}
+	return parsedFile{path: path, file: file, diags: set.Sorted()}
 }
