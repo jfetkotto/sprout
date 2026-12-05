@@ -539,7 +539,6 @@ func (m *Model) schRow(i, w int) string {
 			selected && m.sch.pin != 0 && g.Pin == m.sch.pin
 		found := !selected && g.Obj > 0 && matched[g.Obj-1] && (g.Class == schematic.Name || g.Class == schematic.Label)
 		key := int(g.Class)
-		tone := 0
 		switch {
 		case lit:
 			key = 200
@@ -547,19 +546,10 @@ func (m *Model) schRow(i, w int) string {
 			key += 300
 		case selected:
 			key += 100
-		default:
-			tone = m.cellTone(d, g)
-			key += 1000 * tone
 		}
 		if key != runKey {
 			flush()
 			runKey, runStyle = key, m.schStyle(g.Class, selected)
-			switch tone {
-			case 1:
-				runStyle = runStyle.Foreground(m.st.macro.GetForeground())
-			case 2:
-				runStyle = runStyle.Foreground(m.st.unresolved.GetForeground())
-			}
 			if lit {
 				runStyle = m.st.match.UnsetUnderline()
 			}
@@ -571,30 +561,6 @@ func (m *Model) schRow(i, w int) string {
 	}
 	flush()
 	return b.String()
-}
-
-// cellTone says how a glyph of an instance box, its name or its module is
-// coloured: 0 as usual, 1 for a library cell, 2 for a black box.
-func (m *Model) cellTone(d *schematic.Drawing, g schematic.Glyph) int {
-	if g.Obj <= 0 || g.Obj > len(d.Objects) {
-		return 0
-	}
-	switch g.Class {
-	case schematic.Box, schematic.Name, schematic.Label:
-	default:
-		return 0
-	}
-	c := d.Objects[g.Obj-1].Cell
-	if c == nil || c.Kind != hier.CellInstance || c.Node == nil {
-		return 0
-	}
-	switch {
-	case c.Node.Unresolved:
-		return 2
-	case c.Node.Library:
-		return 1
-	}
-	return 0
 }
 
 func (m *Model) schStyle(c schematic.Class, selected bool) lipgloss.Style {

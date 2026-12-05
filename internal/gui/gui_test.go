@@ -115,7 +115,7 @@ func TestInfo(t *testing.T) {
 	if !slices.Equal(in.Tops, []string{"top"}) || in.Instances != 8 || in.Files != 2 || in.LoadMS != 1500 {
 		t.Errorf("info = %+v", in)
 	}
-	if in.Theme["match"] != config.Default().Theme.Match || len(in.Theme) != 16 {
+	if in.Theme["match"] != config.Default().Theme.Match || len(in.Theme) != 14 {
 		t.Errorf("theme = %v", in.Theme)
 	}
 }
@@ -344,7 +344,7 @@ func TestBlackBoxes(t *testing.T) {
 	h := newHandler(Options{Tree: tr, Result: res, Theme: config.Default().Theme}, true)
 	var in infoJSON
 	get(t, h, "/api/info", &in)
-	if in.Unresolved != 5 || in.Theme["macro"] == "" || in.Theme["unresolved"] == "" {
+	if in.Unresolved != 5 || in.Theme["macro"] != "" || in.Theme["unresolved"] != "" {
 		t.Errorf("info = %+v", in)
 	}
 	var tj treeJSON
@@ -370,5 +370,8 @@ func TestBlackBoxes(t *testing.T) {
 	get(t, h, "/api/schematic/0", &s)
 	if !strings.Contains(s.SVG, "inst unresolved") || !strings.Contains(s.SVG, "inst macro") {
 		t.Errorf("svg lacks the tone classes")
+	}
+	if strings.Count(s.SVG, `class="box inner"`) != 1 {
+		t.Errorf("want one doubled border, for the library cell")
 	}
 }

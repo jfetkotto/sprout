@@ -40,12 +40,17 @@ func TestParseHelp(t *testing.T) {
 }
 
 func TestParseLibraries(t *testing.T) {
-	s, err := Parse([]string{"-f", "a.f", "-l", "tech.f", "--lib", "ana.f", "-y", "cells", "-y", "pads"}, io.Discard)
+	s, err := Parse([]string{"-f", "a.f", "--filelist", "b.f", "-l", "tech.f", "--lib", "ana.f", "--lib-dir", "cells", "--lib-dir", "pads"}, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
 	d := s.Design
-	if !slices.Equal(d.Libs, []string{"tech.f", "ana.f"}) || !slices.Equal(d.LibDirs, []string{"cells", "pads"}) {
+	if !slices.Equal(d.Filelists, []string{"a.f", "b.f"}) || !slices.Equal(d.Libs, []string{"tech.f", "ana.f"}) ||
+		!slices.Equal(d.LibDirs, []string{"cells", "pads"}) {
 		t.Errorf("design options = %+v", d)
+	}
+	// "-y" is file-list syntax; on the command line it is --lib-dir.
+	if _, err := Parse([]string{"-f", "a.f", "-y", "cells"}, io.Discard); err == nil {
+		t.Error("-y: want an unknown-flag error")
 	}
 }

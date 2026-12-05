@@ -34,7 +34,7 @@ func TestBlackBoxView(t *testing.T) {
 	m := newBlackBoxModel(t)
 	keys(m, "/u_cell<enter>")
 	out := ansi.Strip(m.View().Content)
-	for _, want := range []string{"u_cell (cellx?)", "u_pad (padcell)", "U5", "module not found", "*W = 3", "no definition"} {
+	for _, want := range []string{"u_cell (cellx) [?]", "u_pad (padcell) [lib]", "U5", "module not found", "*W = 3", "no definition"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("view lacks %q:\n%s", want, out)
 		}
@@ -68,15 +68,15 @@ func TestBlackBoxSchematic(t *testing.T) {
 	if m.sch.node.Name != "bb_top" {
 		t.Errorf("followed a pin into the black box")
 	}
-	// Every object renders, coloured or not.
-	d := m.drawing()
-	tones := map[int]int{}
-	for y := 0; y < d.H; y++ {
-		for x := 0; x < d.W; x++ {
-			tones[m.cellTone(d, d.At(x, y))]++
+	// The tree tags them in text; colours are kept for power domains.
+	keys(m, "gh")
+	out := ansi.Strip(m.View().Content)
+	for _, want := range []string{"u_cell (cellx) [?]", "u_pad (padcell) [lib]", "u_plain (plain)\n", "U5"} {
+		if !strings.Contains(out, strings.TrimSuffix(want, "\n")) {
+			t.Errorf("view lacks %q:\n%s", want, out)
 		}
 	}
-	if tones[1] == 0 || tones[2] == 0 {
-		t.Errorf("tones %v: want both library and black box glyphs", tones)
+	if strings.Contains(out, "u_plain (plain) [") {
+		t.Errorf("design RTL is tagged:\n%s", out)
 	}
 }

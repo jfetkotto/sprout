@@ -22,22 +22,23 @@ Usage:
   sprout version              print the version
 
 Flags:
-  -f listfile      read a file list: sources, -f lists, +incdir+, +define+;
-                   paths are relative to the list (repeatable)
-  --top module     elaborate this module as a root (repeatable); by default
-                   every module nothing instantiates
-  -l, --lib list   read a library list: models of cells the design uses;
-                   files it names that are missing are warnings (repeatable)
-  -y dir           a library directory: a module the design uses but does
-                   not define is read from dir/<module>.v (or .sv; a list's
-                   +libext+ sets the extensions) (repeatable)
-  -I dir           add an include directory (repeatable)
-  -D name[=value]  define a macro (repeatable)
-  --config file    settings file (default: ~/.config/sprout/config.yaml)
+  -f, --filelist list  read a file list: sources, -f lists, +incdir+,
+                       +define+; paths are relative to the list (repeatable)
+  -l, --lib list       read a library list: models of the cells the design
+                       uses; files it names that are missing are warnings
+                       (repeatable)
+  --lib-dir dir        a library directory: a module the design uses but does
+                       not define is read from dir/<module>.v or .sv
+                       (repeatable; "-y dir" in a file list)
+  --top module         elaborate this module as a root (repeatable); by
+                       default every module nothing instantiates
+  -I dir               add an include directory (repeatable)
+  -D name[=value]      define a macro (repeatable)
+  --config file        settings file (default: ~/.config/sprout/config.yaml)
 
 Flags of sprout gui only:
-  --addr host:port listen here (default: a free port on localhost)
-  --no-open        print the address without opening a browser
+  --addr host:port     listen here (default: a free port on localhost)
+  --no-open            print the address without opening a browser
 
 Example:
   sprout -f filelists/soc.f --top soc_top
@@ -71,10 +72,13 @@ func parse(name string, args []string, stderr io.Writer, gui bool) (*Settings, e
 	fs.SetOutput(stderr)
 	fs.Usage = func() { fmt.Fprint(stderr, usage) }
 	var lists, libs, libDirs, tops, incs, defs listFlag
+	// Each source flag has a short and a descriptive name. Library
+	// directories have only the long one: "-y" is how a file list says it.
 	fs.Var(&lists, "f", "")
+	fs.Var(&lists, "filelist", "")
 	fs.Var(&libs, "l", "")
 	fs.Var(&libs, "lib", "")
-	fs.Var(&libDirs, "y", "")
+	fs.Var(&libDirs, "lib-dir", "")
 	fs.Var(&tops, "top", "")
 	fs.Var(&incs, "I", "")
 	fs.Var(&defs, "D", "")

@@ -129,6 +129,12 @@ function tone(i) {
   return (T.tone && T.tone[i]) || "";
 }
 
+// tag marks a library cell or black box after its module name, as the
+// terminal browser does: text, since colours are kept for power domains.
+function tag(t) {
+  return t === "unresolved" ? " [?]" : t === "macro" ? " [lib]" : "";
+}
+
 function isBlackBox(i) {
   return tone(i) === "unresolved";
 }
@@ -578,13 +584,12 @@ function renderTree() {
     const row = el("div", "row");
     row.dataset.row = r;
     if (T.block[i]) row.classList.add("block");
-    if (tone(i)) row.classList.add(tone(i));
     if (r === S.cursor) row.classList.add("selected");
     row.append(el("span", "guide", guides(i)), el("span", "mark", marker(i)));
     const name = el("span", "name", T.name[i]);
     if (S.isMatch[i]) name.classList.add("match");
     row.append(name);
-    if (T.module[i]) row.append(el("span", "module", " (" + T.module[i] + (isBlackBox(i) ? "?" : "") + ")"));
+    if (T.module[i]) row.append(el("span", "module", " (" + T.module[i] + ")" + tag(tone(i))));
     frag.append(row);
   }
   tree.replaceChildren(frag);
@@ -620,7 +625,7 @@ async function nodeInfo(i) {
 
 function infoContent(n) {
   const frag = document.createDocumentFragment();
-  frag.append(el("h1", n.block ? "block" : n.tone || "", n.name));
+  frag.append(el("h1", n.block ? "block" : "", n.name));
   const table = el("table");
   const kv = (k, v) => {
     const tr = el("tr");
@@ -632,9 +637,9 @@ function infoContent(n) {
   };
   kv("path", n.path);
   if (n.block) kv("kind", "generate block");
-  else kv(n.defKind, el("span", "module " + (n.tone || ""), n.module));
-  if (n.tone === "unresolved") kv("status", el("span", "module unresolved", "module not found: a black box"));
-  if (n.tone === "macro") kv("source", el("span", "module macro", "library cell"));
+  else kv(n.defKind, el("span", "module", n.module));
+  if (n.tone === "unresolved") kv("status", "module not found: a black box");
+  if (n.tone === "macro") kv("source", "library cell");
   if (n.instance) kv("instance", n.instance);
   if (n.defined) kv("defined", n.defined);
   kv("children", String(n.children));
@@ -719,7 +724,7 @@ function renderStatus() {
   }
   if (S.errors > 0) parts.push(el("span", "error", "E" + S.errors));
   if (S.warnings > 0) parts.push(el("span", "warning", "W" + S.warnings));
-  if (S.unresolved > 0) parts.push(el("span", "unresolved", "U" + S.unresolved));
+  if (S.unresolved > 0) parts.push(el("span", "", "U" + S.unresolved));
   parts.push(el("span", "", sch ? schStatusRight() : `${S.cursor + 1}/${S.rows.length}`));
   const hint = el("span", "hint", helpHint);
   right.replaceChildren(...parts, hint);

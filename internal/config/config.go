@@ -32,11 +32,6 @@ type Theme struct {
 	Label      string `yaml:"label"`
 	Error      string `yaml:"error"`
 	Warning    string `yaml:"warning"`
-	// Macro colours an instance of a module from a library file (a cell
-	// or macro model), and Unresolved a black box: an instance of a module
-	// defined nowhere.
-	Macro      string `yaml:"macro"`
-	Unresolved string `yaml:"unresolved"`
 }
 
 // SceneColours holds the colours of the whimsical loading screen's scene.
@@ -104,8 +99,6 @@ func Default() Config {
 		Label:      "#7f849c",
 		Error:      "#f38ba8",
 		Warning:    "#fab387",
-		Macro:      "#cba6f7",
-		Unresolved: "#eba0ac",
 	}, Layout: Layout{ShowInfo: true}, Loading: Loading{Colours: SceneColours{
 		TreeTrunk:  "#a87f5f",
 		TreeLeaf:   "#a6e3a1",
@@ -209,6 +202,5 @@ func (t Theme) validate() error {
 		{"match", t.Match}, {"status_fg", t.StatusFG}, {"status_bg", t.StatusBG},
 		{"border", t.Border}, {"guide", t.Guide}, {"label", t.Label},
 		{"error", t.Error}, {"warning", t.Warning},
-		{"macro", t.Macro}, {"unresolved", t.Unresolved},
 	})
 }

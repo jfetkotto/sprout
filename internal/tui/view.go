@@ -199,39 +199,19 @@ func (m *Model) renderRow(n *hier.Node, selected bool, w int) string {
 	g, mk := guides(n), m.marker(n)
 	mod := ""
 	if n.Module != "" {
-		mod = " (" + n.Module + ")"
-		if n.Unresolved {
-			mod = " (" + n.Module + "?)"
-		}
+		mod = " (" + n.Module + ")" + hier.Tag(n)
 	}
 	if selected {
 		return m.st.selected.Render(fit(g+mk+n.Name+mod, w))
 	}
-	name, modSt := m.st.instance, m.st.module
+	name := m.st.instance
 	if n.Kind == hier.Block {
 		name = m.st.block
-	}
-	if t, ok := m.tone(n); ok {
-		name, modSt = t, t
 	}
 	if m.isMatch[n.Index] {
 		name = m.st.match
 	}
-	return m.st.guide.Render(g) + m.st.label.Render(mk) + name.Render(n.Name) + modSt.Render(mod)
-}
-
-// tone is the colour of an instance that is not the design's own RTL: a
-// black box, or a cell from a library file. ok is false for any other node.
-func (m *Model) tone(n *hier.Node) (lipgloss.Style, bool) {
-	switch {
-	case n == nil:
-		return lipgloss.Style{}, false
-	case n.Unresolved:
-		return m.st.unresolved, true
-	case n.Library:
-		return m.st.macro, true
-	}
-	return lipgloss.Style{}, false
+	return m.st.guide.Render(g) + m.st.label.Render(mk) + name.Render(n.Name) + m.st.module.Render(mod)
 }
 
 // infoKey is what the info pane describes: a node, or an object of a
@@ -328,22 +308,19 @@ func (m *Model) nodeInfoLines(n *hier.Node, w int) []string {
 	if n.Kind == hier.Block {
 		nameStyle = nameStyle.Foreground(m.st.block.GetForeground())
 	}
-	modSt := m.st.module
-	if t, ok := m.tone(n); ok {
-		nameStyle, modSt = nameStyle.Foreground(t.GetForeground()), t
-	}
+
 	out = append(out, nameStyle.Render(n.Name), "")
 	kv("path", n.Path)
 	if n.Kind == hier.Block {
 		kv("kind", "generate block")
 	} else {
-		kv(n.DefKind, modSt.Render(n.Module))
+		kv(n.DefKind, m.st.module.Render(n.Module))
 	}
 	switch {
 	case n.Unresolved:
-		kv("status", modSt.Render("module not found: a black box"))
+		kv("status", "module not found: a black box")
 	case n.Library:
-		kv("source", modSt.Render("library cell"))
+		kv("source", "library cell")
 	}
 	if n.File != "" {
 		kv("instance", fmt.Sprintf("%s:%d", hier.RelPath(n.File), n.Line))
@@ -458,7 +435,7 @@ func (m *Model) statusLine() string {
 		right = append(right, m.st.statusWarn.Render(fmt.Sprintf("W%d", m.warnings)))
 	}
 	if m.tree != nil && m.tree.Unresolved > 0 {
-		right = append(right, m.st.status.Foreground(m.st.unresolved.GetForeground()).Render(fmt.Sprintf("U%d", m.tree.Unresolved)))
+		right = append(right, st.Render(fmt.Sprintf("U%d", m.tree.Unresolved)))
 	}
 	if m.win == schematicWin {
 		if _, r := m.schStatus(); r != "" {

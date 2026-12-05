@@ -15,6 +15,20 @@ import (
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
+// Tag marks an instance that is not the design's own RTL, for a browser to
+// show after its module name: " [?]" for a black box, " [lib]" for a library
+// cell, else "". It is text, not colour, as colours are kept for power
+// domains.
+func Tag(n *Node) string {
+	switch {
+	case n.Unresolved:
+		return " [?]"
+	case n.Library:
+		return " [lib]"
+	}
+	return ""
+}
+
 // Kind says what a Node is.
 type Kind uint8
 

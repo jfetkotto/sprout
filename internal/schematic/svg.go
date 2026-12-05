@@ -334,6 +334,11 @@ func vecBox(cl *hier.Cell) *node {
 		x0, x1, yt, yb := mid(x), mid(x+n.w-1), mid(y+1), mid(y+n.h-1)
 		b.text(x0, mid(y)+4, cl.Name, "name", "start")
 		fmt.Fprintf(&b.sb, `<rect class="box" x="%s" y="%s" width="%s" height="%s" rx="3"/>`, num(x0), num(yt), num(x1-x0), num(yb-yt))
+		if borderOf(cl) == libraryBorder {
+			// A library cell's border is doubled, as in the text drawing.
+			const in = 3
+			fmt.Fprintf(&b.sb, `<rect class="box inner" x="%s" y="%s" width="%s" height="%s" rx="2"/>`, num(x0+in), num(yt+in), num(x1-x0-2*in), num(yb-yt-2*in))
+		}
 		b.text((x0+x1)/2, mid(y+2)+4, label, "label", "middle")
 		for i := range cl.In {
 			b.pin(x0, mid(y+n.in[i].dy), cl.In[i].Name, obj, i+1)

@@ -17,8 +17,6 @@ theme:
   label: "#7f849c"        # labels and fold markers
   error: "#f38ba8"        # error count and messages
   warning: "#fab387"      # warning count
-  macro: "#cba6f7"        # library cells: modules from -v, -y and --lib files
-  unresolved: "#eba0ac"   # black boxes: modules defined nowhere
 
 loading:
   whimsical_loading: false  # true grows a tree while loading, then waits for a key
