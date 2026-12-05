@@ -334,3 +334,40 @@ func TestSchematicBlockInterfacePins(t *testing.T) {
 		t.Errorf("pass.p: pin b on %q, want up", got)
 	}
 }
+
+// A port that is an array of interfaces has one net per element on its pin;
+// inside the module, anything reached through it is on the port's own net.
+func TestSchematicInterfaceArrayPorts(t *testing.T) {
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{filepath.Join("testdata", "sch_ifports.sv")},
+		Tops:  []string{"prt_top"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range res.Diagnostics {
+		t.Errorf("diagnostic: %v", d)
+	}
+	root := Build(res.Design).Roots[0]
+	s := root.Schematic()
+	whole := cellNamed(s, CellInstance, "whole")
+	if got := pinNets(whole.In)["b"]; !slices.Equal(got, []string{"bus[3]", "bus[2]", "bus[1]", "bus[0]"}) || !whole.In[0].Interface {
+		t.Errorf("whole: pin b on %q", got)
+	}
+	slice := cellNamed(s, CellInstance, "slice")
+	if got := pinNets(slice.In)["p"]; !slices.Equal(got, []string{"grid[1][1]", "grid[1][0]"}) {
+		t.Errorf("slice: pin p on %q", got)
+	}
+
+	inner := whole.Node.Schematic()
+	if got := pinNets(cellNamed(inner, CellInstance, "l2").In)["b"]; !slices.Equal(got, []string{"b"}) {
+		t.Errorf("whole.l2: pin b on %q, want the port b", got)
+	}
+	g1 := cellNamed(inner, CellBlock, "g[1]")
+	if g1 == nil || !slices.Equal(pinNets(g1.In)["b"], []string{"b"}) {
+		t.Errorf("whole.g[1] = %+v, want an interface pin on b", g1)
+	}
+	if got := pinNets(cellNamed(slice.Node.Schematic(), CellInstance, "l").In)["b"]; !slices.Equal(got, []string{"p"}) {
+		t.Errorf("slice.l: pin b on %q, want the port p", got)
+	}
+}
