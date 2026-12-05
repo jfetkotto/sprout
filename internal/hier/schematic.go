@@ -461,9 +461,10 @@ func (b *schBuilder) childCell(c *Node) *Cell {
 
 // interfaceNet is the net an interface port is connected to: the interface
 // instance's name when it is in this node, or else the name of this node's
-// own interface port it arrived through.
+// own interface port it arrived through. An element of an interface array is
+// declared under the array's name but drives a net of its own, "bus[1]".
 func (b *schBuilder) interfaceNet(iface *elab.Node) string {
-	if sym, ok := b.scope.Own(iface.Name); ok && sym != nil {
+	if sym, ok := b.scope.Own(declaredName(iface)); ok && sym != nil {
 		return iface.Name
 	}
 	for _, sym := range b.scope.Symbols() {
@@ -474,6 +475,15 @@ func (b *schBuilder) interfaceNet(iface *elab.Node) string {
 		}
 	}
 	return iface.Name
+}
+
+// declaredName is the name an instance is declared under: the array's for an
+// element of an instance array.
+func declaredName(n *elab.Node) string {
+	if in, ok := n.Decl.(*ast.Instance); ok {
+		return in.Name
+	}
+	return n.Name
 }
 
 func ifaceModule(e *elab.Node) string {

@@ -237,3 +237,42 @@ func TestNegedgeClock(t *testing.T) {
 		}
 	}
 }
+
+// A port connected to an element of an interface array is on the element's
+// own net, not on a port of the same interface type.
+func TestSchematicInterfaceArray(t *testing.T) {
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{filepath.Join("testdata", "sch_ifarr.sv")},
+		Tops:  []string{"arr_root"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range res.Diagnostics {
+		t.Errorf("diagnostic: %v", d)
+	}
+	var top *Node
+	for _, c := range Build(res.Design).Roots[0].Children {
+		if c.Name == "t" {
+			top = c
+		}
+	}
+	if top == nil {
+		t.Fatal("no t")
+	}
+	s := top.Schematic()
+	want := map[string]string{"u1": "bus[1]", "u2": "bus[2]", "us": "single", "up": "p"}
+	for name, net := range want {
+		c := cellNamed(s, CellInstance, name)
+		if c == nil {
+			t.Errorf("%s: no cell", name)
+			continue
+		}
+		if got := pinNets(c.In)["b"]; !slices.Equal(got, []string{net}) {
+			t.Errorf("%s: pin b on %q, want %q", name, got, net)
+		}
+	}
+	if c := cellNamed(s, CellInstance, "bus[1]"); c == nil || !slices.Equal(pinNets(c.Out)["bus[1]"], []string{"bus[1]"}) {
+		t.Errorf("element cell bus[1] = %+v", c)
+	}
+}
