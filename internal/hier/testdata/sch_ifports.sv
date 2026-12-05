@@ -23,3 +23,10 @@ module prt_top;
   prt_many whole (.b(bus));
   prt_pair slice (.p(grid[1]));
 endmodule
+
+module prt_copies;
+  prt_if bus [3:0] ();
+  prt_if grid [1:0][1:0] ();
+  prt_leaf u [3:0] (.b(bus));
+  prt_pair w [1:0] (.p(grid));
+endmodule
