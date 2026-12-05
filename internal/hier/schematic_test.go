@@ -371,3 +371,29 @@ func TestSchematicInterfaceArrayPorts(t *testing.T) {
 		t.Errorf("slice.l: pin b on %q, want the port p", got)
 	}
 }
+
+// An interface array connected to an instance array gives each instance its
+// own element, or its own part for an array port.
+func TestSchematicInterfaceArraysAcrossInstanceArrays(t *testing.T) {
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{filepath.Join("testdata", "sch_ifports.sv")},
+		Tops:  []string{"prt_copies"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range res.Diagnostics {
+		t.Errorf("diagnostic: %v", d)
+	}
+	s := Build(res.Design).Roots[0].Schematic()
+	want := map[string][]string{
+		"u[3]": {"bus[3]"}, "u[0]": {"bus[0]"},
+		"w[1]": {"grid[1][1]", "grid[1][0]"}, "w[0]": {"grid[0][1]", "grid[0][0]"},
+	}
+	for name, nets := range want {
+		c := cellNamed(s, CellInstance, name)
+		if c == nil || len(c.In) != 1 || !slices.Equal(c.In[0].Nets, nets) {
+			t.Errorf("%s = %+v, want one pin on %q", name, c, nets)
+		}
+	}
+}
