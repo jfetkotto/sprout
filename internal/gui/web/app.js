@@ -638,7 +638,7 @@ function infoContent(n) {
   kv("path", n.path);
   if (n.block) kv("kind", "generate block");
   else kv(n.defKind, el("span", "module", n.module));
-  if (n.tone === "unresolved") kv("status", "module not found: a black box");
+  if (n.tone === "unresolved") kv("status", "module not found: blackboxed");
   if (n.tone === "macro") kv("source", "library cell");
   if (n.instance) kv("instance", n.instance);
   if (n.defined) kv("defined", n.defined);

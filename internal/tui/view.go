@@ -318,7 +318,7 @@ func (m *Model) nodeInfoLines(n *hier.Node, w int) []string {
 	}
 	switch {
 	case n.Unresolved:
-		kv("status", "module not found: a black box")
+		kv("status", "module not found: blackboxed")
 	case n.Library:
 		kv("source", "library cell")
 	}
