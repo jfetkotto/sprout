@@ -209,7 +209,7 @@ func (b *schBuilder) ports() []SchPort {
 			continue
 		}
 		p := SchPort{Name: sym.Name, Dir: In, Bits: b.bits(sym), Line: line(sym.Decl)}
-		if d, ok := sym.Decl.(*ast.Port); ok {
+		if d, ok := portOf(sym); ok {
 			switch d.Direction {
 			case ast.DirOutput:
 				p.Dir = Out

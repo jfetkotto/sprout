@@ -81,3 +81,39 @@ func TestRegistersCached(t *testing.T) {
 		t.Error("registers are worked out again on each call")
 	}
 }
+
+// TestInheritedPorts reads a port of an ANSI list that inherits its
+// direction and type, and an "output var" port, as the variables they are
+// (LRM 23.2.2.3): each is a register and is drawn with its direction.
+func TestInheritedPorts(t *testing.T) {
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{"testdata/inherit.sv"},
+		Tops:  []string{"inherit_top"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e, _ := res.Counts(); e != 0 {
+		t.Fatalf("test design has errors: %v", res.Diagnostics)
+	}
+	top := Build(res.Design).Roots[0]
+	var regs []string
+	for _, r := range top.Registers() {
+		if r.Port {
+			regs = append(regs, r.Name)
+		}
+	}
+	if !slices.Equal(regs, []string{"q", "r", "v"}) {
+		t.Errorf("port registers = %q, want q r v", regs)
+	}
+	dirs := map[string]PinDir{}
+	for _, p := range top.Schematic().Ports {
+		dirs[p.Name] = p.Dir
+	}
+	want := map[string]PinDir{"clk": In, "rst": In, "q": Out, "r": Out, "v": Out}
+	for name, d := range want {
+		if dirs[name] != d {
+			t.Errorf("port %s: direction %v, want %v", name, dirs[name], d)
+		}
+	}
+}

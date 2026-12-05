@@ -234,21 +234,35 @@ var netTypeNames = map[string]bool{
 
 // isVariable reports whether a symbol is a variable, which can hold state,
 // rather than a net (LRM 6.5). An output port counts when it is declared
-// with a variable type ("output logic q").
+// with a variable type ("output logic q") or with "var" ("output var q").
 func isVariable(sym *sema.Symbol) bool {
 	switch sym.Kind {
 	case sema.SymVariable:
 		v, ok := sym.Decl.(*ast.Variable)
 		return !ok || (v.NetQualifier == "" && !netTypeNames[v.Type.Name])
 	case sema.SymPort:
-		p, ok := sym.Decl.(*ast.Port)
+		p, ok := portOf(sym)
 		if !ok || p.Direction == ast.DirInout {
 			return false
 		}
 		if v, ok := sym.Redeclared.(*ast.Variable); ok {
 			return !netTypeNames[v.Type.Name]
 		}
+		if p.Var {
+			return true
+		}
 		return p.Type.Name != "" && !netTypeNames[p.Type.Name]
 	}
 	return false
+}
+
+// portOf is the declaration of a port as it takes effect: a port of an ANSI
+// list written with neither direction nor type takes both from the port
+// before it ("input logic a, b"; LRM 23.2.2.3).
+func portOf(sym *sema.Symbol) (*ast.Port, bool) {
+	if sym.Port != nil {
+		return sym.Port, true
+	}
+	p, ok := sym.Decl.(*ast.Port)
+	return p, ok
 }
