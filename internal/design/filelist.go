@@ -18,10 +18,28 @@ import (
 // directories and macro definitions, from the list and from the lists it
 // names.
 type Filelist struct {
-	Files       []string
+	Files []string
+	// Libs are library source files ("-v", and every source of a library
+	// list): read with the design, but they never supply a top.
+	Libs []Source
+	// LibDirs are library directories ("-y"), searched for a file named after
+	// each module the design instantiates but does not define.
+	LibDirs []Source
+	// LibExts are the extensions tried in LibDirs ("+libext+"), in order.
+	LibExts []string
+	// Missing are the lists named by a library list that do not exist; only
+	// ReadLibList reports these instead of failing.
+	Missing     []Source
 	IncludeDirs []string
 	// Defines are "NAME" or "NAME=VALUE", in the order they were read.
 	Defines []string
+}
+
+// Source is a path and where a file list names it.
+type Source struct {
+	Path string
+	List string
+	Line int // 1-based
 }
 
 // maxListDepth bounds nesting of "-f" lists, so a list that names itself
@@ -35,6 +53,8 @@ const maxListDepth = 32
 //	+define+W=8+DEBUG     macro definitions
 //	-f other.f            another list, read in place (-F too)
 //	-v lib.v              a library source file
+//	-y libdir             a library directory, searched by module name
+//	+libext+.v+.sv        the extensions tried in library directories
 //	rtl/top.sv            a source file
 //
 // Relative paths are relative to the directory of the list that names them,
@@ -43,11 +63,22 @@ const maxListDepth = 32
 // here.
 func ReadFilelist(path string) (Filelist, error) {
 	var out Filelist
-	err := readListInto(path, &out, map[string]bool{}, 0)
+	err := readListInto(path, &out, map[string]bool{}, 0, false)
 	return out, err
 }
 
-func readListInto(path string, out *Filelist, active map[string]bool, depth int) error {
+// ReadLibList reads a library list: one whose files are models of cells the
+// design uses. Every source in it, and in the lists it names, is a library
+// file (Libs), and a named list that does not exist is noted in Missing
+// rather than failing, since a library list often names files that are not
+// checked out. The list itself must exist.
+func ReadLibList(path string) (Filelist, error) {
+	var out Filelist
+	err := readListInto(path, &out, map[string]bool{}, 0, true)
+	return out, err
+}
+
+func readListInto(path string, out *Filelist, active map[string]bool, depth int, lib bool) error {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return err
@@ -73,7 +104,10 @@ func readListInto(path string, out *Filelist, active map[string]bool, depth int)
 	}
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
+	lineNo := 0
+	at := func(p string) Source { return Source{Path: p, List: path, Line: lineNo} }
 	for sc.Scan() {
+		lineNo++
 		line := strings.TrimSpace(sc.Text())
 		if i := strings.Index(line, " //"); i >= 0 {
 			line = strings.TrimSpace(line[:i])
@@ -94,14 +128,31 @@ func readListInto(path string, out *Filelist, active map[string]bool, depth int)
 					out.Defines = append(out.Defines, d)
 				}
 			}
+		case strings.HasPrefix(line, "+libext+"):
+			for _, x := range strings.Split(strings.TrimPrefix(line, "+libext+"), "+") {
+				if x != "" {
+					out.LibExts = append(out.LibExts, x)
+				}
+			}
 		case strings.HasPrefix(line, "-f ") || strings.HasPrefix(line, "-F "):
-			if err := readListInto(relTo(strings.TrimSpace(line[3:])), out, active, depth+1); err != nil {
+			sub := relTo(strings.TrimSpace(line[3:]))
+			if lib {
+				if _, err := os.Stat(sub); err != nil {
+					out.Missing = append(out.Missing, at(sub))
+					continue
+				}
+			}
+			if err := readListInto(sub, out, active, depth+1, lib); err != nil {
 				return err
 			}
 		case strings.HasPrefix(line, "-v "):
-			out.Files = append(out.Files, relTo(strings.TrimSpace(line[3:])))
+			out.Libs = append(out.Libs, at(relTo(strings.TrimSpace(line[3:]))))
+		case strings.HasPrefix(line, "-y "):
+			out.LibDirs = append(out.LibDirs, at(relTo(strings.TrimSpace(line[3:]))))
 		case strings.HasPrefix(line, "+") || strings.HasPrefix(line, "-"):
 			// A simulator option with no meaning here.
+		case lib:
+			out.Libs = append(out.Libs, at(relTo(line)))
 		default:
 			out.Files = append(out.Files, relTo(line))
 		}

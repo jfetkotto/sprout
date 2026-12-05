@@ -6,12 +6,28 @@
 package hier
 
 import (
+	"path/filepath"
 	"strconv"
 	"strings"
 
+	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/elab"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
+
+// Tag marks an instance that is not the design's own RTL, for a browser to
+// show after its module name: " [?]" for a black box, " [lib]" for a library
+// cell, else "". It is text, not colour, as colours are kept for power
+// domains.
+func Tag(n *Node) string {
+	switch {
+	case n.Unresolved:
+		return " [?]"
+	case n.Library:
+		return " [lib]"
+	}
+	return ""
+}
 
 // Kind says what a Node is.
 type Kind uint8
@@ -56,6 +72,13 @@ type Node struct {
 	// for a top.
 	File string
 	Line int
+	// Unresolved is true for a black box: an instance of a module defined
+	// nowhere. Module is the name it uses; there is no definition, and
+	// nothing below it.
+	Unresolved bool
+	// Library is true for an instance of a module defined in a library file
+	// (a cell or macro model, not the design's own RTL).
+	Library bool
 	// DefFile and DefLine (1-based) locate the definition of an instance.
 	DefFile string
 	DefLine int
@@ -94,13 +117,20 @@ type Tree struct {
 	// All holds every node in preorder (parents before children, siblings in
 	// source order), indexed by Node.Index.
 	All []*Node
+	// Unresolved counts the black boxes.
+	Unresolved int
 
 	model *sema.Model
 }
 
-// Build converts an elaborated design.
-func Build(d *elab.Design) *Tree {
+// Build converts an elaborated design. Modules defined in libFiles are
+// library cells.
+func Build(d *elab.Design, libFiles ...string) *Tree {
 	t := &Tree{}
+	lib := map[string]bool{}
+	for _, f := range libFiles {
+		lib[filepath.Clean(f)] = true
+	}
 	if d == nil {
 		return t
 	}
@@ -119,8 +149,25 @@ func Build(d *elab.Design) *Tree {
 			n.Path = parent.Path + "." + e.Name
 			n.Depth = parent.Depth + 1
 		}
-		if e.Kind == elab.KindBlock {
+		switch e.Kind {
+		case elab.KindBlock:
 			n.Kind = Block
+		case elab.KindUnresolved:
+			n.Unresolved = true
+			n.Module = e.ModuleName
+			n.DefKind = "module"
+			t.Unresolved++
+			for i, o := range e.Overrides {
+				name := o.Name
+				if name == "" {
+					name = "#" + strconv.Itoa(i+1)
+				}
+				v := "?"
+				if o.Expr != nil {
+					v = ast.ExprString(o.Expr)
+				}
+				n.Params = append(n.Params, Param{Name: name, Value: v, Overridden: true})
+			}
 		}
 		if e.Def != nil {
 			n.Module = e.Def.Name
@@ -132,6 +179,7 @@ func Build(d *elab.Design) *Tree {
 					n.DefFile = p.File
 				}
 			}
+			n.Library = lib[filepath.Clean(n.DefFile)]
 		}
 		if e.Decl != nil {
 			p := e.Decl.Pos()

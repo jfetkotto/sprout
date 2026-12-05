@@ -138,8 +138,29 @@ func (m *Model) openSelected() {
 		return
 	}
 	n := o.Cell.Node
+	if n.Unresolved {
+		m.sayBlackBox(n)
+		return
+	}
 	m.goTo(n)
 	m.showSchematic(n)
+}
+
+// sayBlackBox explains why a black box does not open.
+func (m *Model) sayBlackBox(n *hier.Node) {
+	m.say(fmt.Sprintf("%s is a black box: module %s is not defined", n.Name, n.Module), true)
+}
+
+// showInParent shows the schematic of n's parent with n selected in it, for
+// a node that has no schematic of its own (a black box).
+func (m *Model) showInParent(n *hier.Node) {
+	m.showSchematic(n.Parent)
+	for i, o := range m.drawing().Objects {
+		if o.Cell != nil && o.Cell.Node == n {
+			m.selectObject(i)
+			break
+		}
+	}
 }
 
 // schematicUp shows the parent's schematic, with the node just left
@@ -155,13 +176,7 @@ func (m *Model) schematicUp() {
 		return
 	}
 	m.goTo(from.Parent)
-	m.showSchematic(from.Parent)
-	for i, o := range m.drawing().Objects {
-		if o.Cell != nil && o.Cell.Node == from {
-			m.selectObject(i)
-			break
-		}
-	}
+	m.showInParent(from)
 }
 
 func (m *Model) selectedObject() *schematic.Object {
@@ -815,6 +830,10 @@ func (m *Model) followDown(c *hier.Cell, pin int) {
 	case pin < 0:
 		p = c.Out[-pin-1]
 	default:
+		return
+	}
+	if c.Node != nil && c.Node.Unresolved {
+		m.sayBlackBox(c.Node)
 		return
 	}
 	m.goTo(c.Node)

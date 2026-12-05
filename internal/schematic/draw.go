@@ -688,27 +688,59 @@ func boxNode(cl *hier.Cell) *node {
 	for i := range n.out {
 		n.out[i].dy, n.out[i].dx = 2+i, n.w-1
 	}
+	bd := borderOf(cl)
 	n.draw = func(c *canvas, x, y, obj int) {
 		w := n.w
-		c.text(x, y, "┌─"+strings.Repeat("─", w-3)+"┐", Box, obj)
+		c.text(x, y, bd.tl+strings.Repeat(bd.h, w-2)+bd.tr, Box, obj)
 		c.text(x+2, y, " "+cl.Name+" ", Name, obj)
-		c.text(x, y+1, "│"+strings.Repeat(" ", w-2)+"│", Box, obj)
+		c.text(x, y+1, bd.v+strings.Repeat(" ", w-2)+bd.v, Box, obj)
 		c.text(x+2, y+1, label, Label, obj)
 		for r := range rows {
 			yy := y + 2 + r
-			c.text(x, yy, "│"+strings.Repeat(" ", w-2)+"│", Box, obj)
+			c.text(x, yy, bd.v+strings.Repeat(" ", w-2)+bd.v, Box, obj)
 			if r < len(cl.In) {
-				c.set(x, yy, '┤', Box, obj)
+				c.set(x, yy, bd.pinL, Box, obj)
 				c.text(x+1, yy, cl.In[r].Name, PinName, obj)
 			}
 			if r < len(cl.Out) {
-				c.set(x+w-1, yy, '├', Box, obj)
+				c.set(x+w-1, yy, bd.pinR, Box, obj)
 				c.text(x+w-1-runes(cl.Out[r].Name), yy, cl.Out[r].Name, PinName, obj)
 			}
 		}
-		c.text(x, y+n.h-1, "└"+strings.Repeat("─", w-2)+"┘", Box, obj)
+		c.text(x, y+n.h-1, bd.bl+strings.Repeat(bd.h, w-2)+bd.br, Box, obj)
 	}
 	return n
+}
+
+// border is the set of glyphs a box is drawn with. The border, not colour,
+// tells a library cell or a black box from the design's own RTL, since
+// colours are kept for power domains.
+type border struct {
+	tl, tr, bl, br, h, v string
+	// pinL and pinR are where a wire meets the left and right edges.
+	pinL, pinR rune
+}
+
+var (
+	// plainBorder is the design's own instances and generate blocks.
+	plainBorder = border{"┌", "┐", "└", "┘", "─", "│", '┤', '├'}
+	// libraryBorder is doubled: a cell or macro from a library file, a
+	// finished component.
+	libraryBorder = border{"╔", "╗", "╚", "╝", "═", "║", '╢', '╟'}
+	// blackBoxBorder is dashed: an outline with nothing known inside.
+	blackBoxBorder = border{"┌", "┐", "└", "┘", "╌", "╎", '┤', '├'}
+)
+
+func borderOf(cl *hier.Cell) border {
+	switch {
+	case cl.Kind != hier.CellInstance || cl.Node == nil:
+		return plainBorder
+	case cl.Node.Unresolved:
+		return blackBoxBorder
+	case cl.Node.Library:
+		return libraryBorder
+	}
+	return plainBorder
 }
 
 // flopNode draws a register as a flip-flop: its name and range above,

@@ -331,3 +331,47 @@ func TestTrace(t *testing.T) {
 		t.Errorf("bad to: status %d", code)
 	}
 }
+
+func TestBlackBoxes(t *testing.T) {
+	res, err := design.Load(context.Background(), design.Options{
+		Files:   []string{filepath.Join("..", "hier", "testdata", "sch_blackbox.sv")},
+		LibDirs: []string{filepath.Join("..", "hier", "testdata", "lib")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := hier.Build(res.Design, res.LibFiles...)
+	h := newHandler(Options{Tree: tr, Result: res, Theme: config.Default().Theme}, true)
+	var in infoJSON
+	get(t, h, "/api/info", &in)
+	if in.Unresolved != 5 || in.Theme["macro"] != "" || in.Theme["unresolved"] != "" {
+		t.Errorf("info = %+v", in)
+	}
+	var tj treeJSON
+	get(t, h, "/api/tree", &tj)
+	var macros, boxes int
+	for _, v := range tj.Tone {
+		switch v {
+		case "macro":
+			macros++
+		case "unresolved":
+			boxes++
+		}
+	}
+	if macros != 1 || boxes != 5 {
+		t.Errorf("tones = %v", tj.Tone)
+	}
+	var n nodeJSON
+	get(t, h, "/api/node/1", &n)
+	if n.Name != "u_cell" || n.Tone != "unresolved" || n.Module != "cellx" {
+		t.Errorf("node 1 = %+v", n)
+	}
+	var s schematicJSON
+	get(t, h, "/api/schematic/0", &s)
+	if !strings.Contains(s.SVG, "inst unresolved") || !strings.Contains(s.SVG, "inst macro") {
+		t.Errorf("svg lacks the tone classes")
+	}
+	if strings.Count(s.SVG, `class="box inner"`) != 1 {
+		t.Errorf("want one doubled border, for the library cell")
+	}
+}

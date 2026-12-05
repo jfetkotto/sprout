@@ -18,8 +18,10 @@ sprout -f filelists/soc.f --top soc_top
 
 | Flag | Meaning |
 |---|---|
-| `-f listfile` | read a file list: sources, nested `-f` lists, `+incdir+` and `+define+`; paths are relative to the list (repeatable) |
+| `-f`, `--filelist list` | read a file list: sources, nested `-f` lists, `+incdir+` and `+define+`; paths are relative to the list (repeatable) |
 | `--top module` | elaborate this module as a root (repeatable); by default every module nothing instantiates |
+| `-l`, `--lib list` | read a library list: models of the cells the design uses; a file it names that is missing is a warning, not an error (repeatable) |
+| `--lib-dir dir` | a library directory: a module the design uses but does not define is read from `dir/<module>.v` (or `.sv`) (repeatable); `-y dir` in a file list |
 | `-I dir` | add an include directory (repeatable) |
 | `-D name[=value]` | define a macro (repeatable); overrides `+define+` in lists |
 | `--config file` | settings file (default `~/.config/sprout/config.yaml`) |
@@ -46,6 +48,55 @@ ready.
 
 svparse is error-tolerant, so a design with errors still shows whatever
 elaborated; the status bar counts errors (`E`) and warnings (`W`).
+
+### File lists
+
+| Line | Meaning |
+|---|---|
+| `rtl/top.sv` | a source file of the design |
+| `-f other.f` (or `-F`) | another list, read in place |
+| `-v lib.v` | a library file: read, but its modules are cells, never tops |
+| `-y dir` | a library directory, searched by module name (`--lib-dir` on the command line) |
+| `+libext+.v+.sv` | the extensions tried in library directories (default `.v`, then `.sv`, then none) |
+| `+incdir+dir`, `+define+NAME=value` | include directories and macros |
+| `// comment`, `# comment` | ignored |
+
+Paths are relative to the list, and `$VAR` is expanded. Other `+` and `-`
+options are ignored. Only SystemVerilog and Verilog are read: Liberty
+`.lib`, LEF/DEF and compiled libraries are not (an `#addLibertyFile(...)`
+line is a comment).
+
+A module found in a `-y` directory may use others, so the search repeats
+until nothing new turns up. Files from `-v`, `-y`/`--lib-dir` and `--lib` are library
+files: their modules never become tops, so a technology library does not
+add hundreds of roots.
+
+### Black boxes and library cells
+
+An instance of a module that is defined nowhere is kept as a **black box**:
+it is in the tree tagged `[?]` (`u_cell (cellx) [?]`), the info pane says
+"module not found", and the status bar counts them (`U`). In the schematic
+it is a dashed box with a pin for every connection, all on one side since
+their directions are unknown, so the signals wired to it are not left
+dangling. It has no schematic, registers or source of its own. The
+`unknown-module` error is still reported, as a simulator would fail on it.
+
+Instances of modules from library files (cells and macros) are tagged
+`[lib]` in the tree and drawn with a double border. The design's own RTL
+keeps the plain single border, so it stands apart without using colour
+(colours are kept for power domains):
+
+```
+┌─ u_core ──┐   ╔═ u_pad ═══╗   ┌╌ u_cell ╌╌┐
+│ core      │   ║ padcell   ║   ╎ cellx?    ╎
+┤clk      q├   ╢PAD      C╟   ┤A          ╎
+└───────────┘   ╚═══════════╝   └╌╌╌╌╌╌╌╌╌╌╌┘
+  your RTL       library cell     black box
+```
+
+In the web browser a library cell's border is doubled, a black box's is
+dashed and a generate block's dash-dotted. To turn black boxes into real
+cells, give their models with `--lib` or `--lib-dir`.
 
 ## Keys
 

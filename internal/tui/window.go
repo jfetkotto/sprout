@@ -36,6 +36,11 @@ var windows = []windowDef{
 func (m *Model) setWindow(id windowID) {
 	m.win = id
 	if id == schematicWin {
+		if n := m.current(); n != nil && n.Unresolved && n.Parent != nil {
+			m.showInParent(n)
+			m.sayBlackBox(n)
+			return
+		}
 		m.showSchematic(m.current())
 	}
 }

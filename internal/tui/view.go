@@ -199,7 +199,7 @@ func (m *Model) renderRow(n *hier.Node, selected bool, w int) string {
 	g, mk := guides(n), m.marker(n)
 	mod := ""
 	if n.Module != "" {
-		mod = " (" + n.Module + ")"
+		mod = " (" + n.Module + ")" + hier.Tag(n)
 	}
 	if selected {
 		return m.st.selected.Render(fit(g+mk+n.Name+mod, w))
@@ -308,12 +308,19 @@ func (m *Model) nodeInfoLines(n *hier.Node, w int) []string {
 	if n.Kind == hier.Block {
 		nameStyle = nameStyle.Foreground(m.st.block.GetForeground())
 	}
+
 	out = append(out, nameStyle.Render(n.Name), "")
 	kv("path", n.Path)
 	if n.Kind == hier.Block {
 		kv("kind", "generate block")
 	} else {
 		kv(n.DefKind, m.st.module.Render(n.Module))
+	}
+	switch {
+	case n.Unresolved:
+		kv("status", "module not found: blackboxed")
+	case n.Library:
+		kv("source", "library cell")
 	}
 	if n.File != "" {
 		kv("instance", fmt.Sprintf("%s:%d", hier.RelPath(n.File), n.Line))
@@ -358,6 +365,9 @@ func (m *Model) nodeInfoLines(n *hier.Node, w int) []string {
 			out = append(out, m.st.label.Render(" * set by the instantiation"))
 			break
 		}
+	}
+	if n.Unresolved {
+		return append(out, "", m.st.label.Render("no definition: registers, source and logic are unknown"))
 	}
 	return append(out, m.registerLines(n)...)
 }
@@ -423,6 +433,9 @@ func (m *Model) statusLine() string {
 	}
 	if m.warnings > 0 {
 		right = append(right, m.st.statusWarn.Render(fmt.Sprintf("W%d", m.warnings)))
+	}
+	if m.tree != nil && m.tree.Unresolved > 0 {
+		right = append(right, st.Render(fmt.Sprintf("U%d", m.tree.Unresolved)))
 	}
 	if m.win == schematicWin {
 		if _, r := m.schStatus(); r != "" {

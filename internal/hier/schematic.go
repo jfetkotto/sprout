@@ -2,6 +2,7 @@ package hier
 
 import (
 	"slices"
+	"strconv"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/elab"
@@ -85,10 +86,11 @@ type Cell struct {
 
 	// For logic: what it was built from, to draw its gates and show its
 	// source.
-	src   ast.Node
-	scope *sema.Scope
-	reset string
-	gates *Schematic
+	src      ast.Node
+	scope    *sema.Scope
+	implicit map[string]bool
+	reset    string
+	gates    *Schematic
 }
 
 // NetName is the net a port is wired to.
@@ -131,7 +133,7 @@ func buildSchematic(n *Node) *Schematic {
 	if e == nil || e.Scope == nil {
 		return s
 	}
-	b := &schBuilder{scope: e.Scope, node: e}
+	b := &schBuilder{scope: e.Scope, node: e, implicit: implicitNets(e)}
 	if n.tree != nil && n.tree.model != nil {
 		b.inst = n.tree.model.NewInstance(e.Env)
 	}
@@ -174,8 +176,29 @@ func ownBody(e *elab.Node) []ast.Decl {
 type schBuilder struct {
 	scope *sema.Scope
 	node  *elab.Node // nil when building the gates of logic
-	inst  *sema.Instance
-	cells []*Cell
+	// implicit are the nets declared by use (LRM 6.10) in the node and the
+	// blocks around it, up to its instance.
+	implicit map[string]bool
+	inst     *sema.Instance
+	cells    []*Cell
+}
+
+// implicitNets collects the implicit nets visible in e: its own, and those of
+// the generate blocks around it up to and including its instance.
+func implicitNets(e *elab.Node) map[string]bool {
+	var out map[string]bool
+	for n := e; n != nil; n = n.Parent {
+		for _, net := range n.ImplicitNets {
+			if out == nil {
+				out = map[string]bool{}
+			}
+			out[net.Name] = true
+		}
+		if n.Kind != elab.KindBlock {
+			break
+		}
+	}
+	return out
 }
 
 // ports lists the node's own ports in declaration order.
@@ -224,7 +247,7 @@ func line(n ast.Node) int {
 func (b *schBuilder) decl(d ast.Decl) {
 	switch d := d.(type) {
 	case *ast.ContinuousAssign:
-		c := &Cell{Kind: CellLogic, Name: "assign", Line: line(d), src: d, scope: b.scope}
+		c := &Cell{Kind: CellLogic, Name: "assign", Line: line(d), src: d, scope: b.scope, implicit: b.implicit}
 		var outs, ins []string
 		for i := range d.Assigns {
 			a := &d.Assigns[i]
@@ -242,7 +265,7 @@ func (b *schBuilder) decl(d ast.Decl) {
 		if name == "always" {
 			name = "always @*"
 		}
-		c := &Cell{Kind: CellLogic, Name: name, Line: line(d), src: d, scope: b.scope}
+		c := &Cell{Kind: CellLogic, Name: name, Line: line(d), src: d, scope: b.scope, implicit: b.implicit}
 		local := localNames(d.Body)
 		var outs, ins []string
 		ast.Inspect(d.Body, func(n ast.Node) bool {
@@ -336,7 +359,7 @@ func (b *schBuilder) clocked(a *ast.Always, ck clock) {
 
 	var next *Cell
 	if !simple {
-		next = &Cell{Kind: CellLogic, Name: a.Kind + " logic", Line: line(a), src: a, scope: b.scope, reset: reset}
+		next = &Cell{Kind: CellLogic, Name: a.Kind + " logic", Line: line(a), src: a, scope: b.scope, implicit: b.implicit, reset: reset}
 		for _, s := range ins {
 			next.In = append(next.In, Pin{Name: s, Nets: []string{s}})
 		}
@@ -449,6 +472,22 @@ func (b *schBuilder) childCell(c *Node) *Cell {
 		return cell
 	}
 	cell := &Cell{Kind: CellInstance, Name: c.Name, Label: c.Module, Node: c, Line: c.Line}
+	if c.Unresolved {
+		// A black box: no directions are known, so every connection is a pin
+		// on one side, on whatever it reads or could drive.
+		cell.Label = c.Module + "?"
+		for i, pb := range c.src.Ports {
+			p := Pin{Name: pb.Name}
+			if p.Name == "" {
+				p.Name = strconv.Itoa(i + 1)
+			}
+			if pb.Expr != nil {
+				p.Nets = addAll(b.reads(pb.Expr, false), b.signals(lvalueRoots(pb.Expr)))
+			}
+			cell.In = append(cell.In, p)
+		}
+		return cell
+	}
 	if c.DefKind == "interface" {
 		// An interface is a bundle the modules on it share: it drives a net
 		// of its own name, which its users read.
@@ -524,7 +563,7 @@ func (b *schBuilder) signals(names []string) []string {
 func (b *schBuilder) isSignal(name string) bool {
 	sym := b.scope.Lookup(name).Symbol
 	if sym == nil {
-		return false
+		return b.implicit[name]
 	}
 	switch sym.Kind {
 	case sema.SymVariable, sema.SymNet, sema.SymPort, sema.SymInstance:

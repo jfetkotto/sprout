@@ -102,7 +102,11 @@ body {
 .sch .op-small { font-size: 8px; fill: var(--label); }
 .sch .const { fill: var(--param); }
 .sch .box { fill: none; stroke: var(--instance); stroke-width: 1.5; }
-.sch .block .box { stroke: var(--block); stroke-dasharray: 5 3; }
+/* Borders, not colours, mark what is not the design's own RTL (colours are
+   kept for power domains): a generate block is dash-dotted, a library cell
+   double (an inner rect), a black box dashed. */
+.sch .block .box { stroke: var(--block); stroke-dasharray: 8 3 2 3; }
+.sch .unresolved .box { stroke-dasharray: 6 4; }
 .sch .flop-shape { fill: none; stroke: var(--param); stroke-width: 1.5; }
 .sch .clock { fill: none; stroke: var(--param); stroke-width: 1.2; }
 .sch .flop-shape.bubble { fill: var(--bg); stroke-width: 1.2; }

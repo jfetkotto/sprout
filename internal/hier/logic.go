@@ -61,7 +61,7 @@ func (e env) copy() env {
 }
 
 func buildLogic(c *Cell) *Schematic {
-	b := &logicBuilder{sch: &schBuilder{scope: c.scope}, out: &Schematic{}, local: map[string]bool{}}
+	b := &logicBuilder{sch: &schBuilder{scope: c.scope, implicit: c.implicit}, out: &Schematic{}, local: map[string]bool{}}
 	e := env{}
 	switch d := c.src.(type) {
 	case *ast.ContinuousAssign:
