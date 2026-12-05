@@ -459,6 +459,12 @@ func (b *schBuilder) childCell(c *Node) *Cell {
 		switch {
 		case pb.Interface != nil:
 			p.Nets, p.Interface = []string{b.interfaceNet(pb.Interface)}, true
+		case len(pb.Elements) > 0:
+			// An array of interfaces: one net per element, as {a, b} has.
+			for _, el := range pb.Elements {
+				p.Nets = addAll(p.Nets, []string{b.interfaceNet(el.Interface)})
+			}
+			p.Interface = true
 		case pb.Expr != nil:
 			if pb.Direction == ast.DirOutput {
 				p.Nets = b.signals(lvalueRoots(pb.Expr))
@@ -478,7 +484,8 @@ func (b *schBuilder) childCell(c *Node) *Cell {
 // interfaceNet is the net an interface port is connected to: the interface
 // instance's own name ("bus", "bus[1]") when it is declared in this node or a
 // generate block around it, or else the name of the interface port of the
-// enclosing module it came in through.
+// enclosing module it came in through (for an element of a port that is an
+// array of interfaces, the whole port).
 func (b *schBuilder) interfaceNet(iface *elab.Node) string {
 	for n := b.node; n != nil; n = n.Parent {
 		if iface.Parent == n {
@@ -490,6 +497,11 @@ func (b *schBuilder) interfaceNet(iface *elab.Node) string {
 		for _, pb := range n.Ports {
 			if pb.Interface == iface {
 				return pb.Name
+			}
+			for _, el := range pb.Elements {
+				if el.Interface == iface {
+					return pb.Name // an element of an array port: the port's net
+				}
 			}
 		}
 		break
