@@ -47,7 +47,8 @@ const (
 	// CellInstance is a child instance: a rectangle.
 	CellInstance CellKind = iota
 	// CellBlock is a generate block: a rectangle whose pins are the
-	// signals of this node it reads and drives.
+	// signals of this node it reads and drives, and the interfaces from
+	// outside it that are used inside.
 	CellBlock
 	// CellFlop is a register: a flip-flop.
 	CellFlop
@@ -106,6 +107,10 @@ type Pin struct {
 	// open port.
 	Nets  []string
 	Clock bool
+	// Interface is set on a pin connected to an interface instance, whose
+	// net is named after the instance (or the interface port it came in
+	// through) rather than a declared signal.
+	Interface bool
 	// Inverted is set on a flop's clock or asynchronous reset that acts on
 	// a falling edge (negedge), which is drawn with a bubble.
 	Inverted bool
@@ -126,7 +131,7 @@ func buildSchematic(n *Node) *Schematic {
 	if e == nil || e.Scope == nil {
 		return s
 	}
-	b := &schBuilder{scope: e.Scope}
+	b := &schBuilder{scope: e.Scope, node: e}
 	if n.tree != nil && n.tree.model != nil {
 		b.inst = n.tree.model.NewInstance(e.Env)
 	}
@@ -168,6 +173,7 @@ func ownBody(e *elab.Node) []ast.Decl {
 
 type schBuilder struct {
 	scope *sema.Scope
+	node  *elab.Node // nil when building the gates of logic
 	inst  *sema.Instance
 	cells []*Cell
 }
@@ -406,10 +412,13 @@ func (b *schBuilder) childCell(c *Node) *Cell {
 	if c.Kind == Block {
 		cell := &Cell{Kind: CellBlock, Name: c.Name, Node: c, Line: c.Line}
 		inner := c.Schematic()
-		var reads, drives []string
+		var reads, drives, ifaces []string
 		for _, ic := range inner.Cells {
 			for _, p := range ic.In {
 				reads = addAll(reads, p.Nets)
+				if p.Interface {
+					ifaces = addAll(ifaces, p.Nets)
+				}
 			}
 			for _, p := range ic.Out {
 				drives = addAll(drives, p.Nets)
@@ -422,12 +431,19 @@ func (b *schBuilder) childCell(c *Node) *Cell {
 		}
 		for _, s := range reads {
 			if outside(s) && !slices.Contains(drives, s) && b.isSignal(s) {
-				cell.In = append(cell.In, Pin{Name: s, Nets: []string{s}})
+				cell.In = append(cell.In, Pin{Name: s, Nets: []string{s}, Interface: slices.Contains(ifaces, s)})
 			}
 		}
 		for _, s := range drives {
 			if outside(s) && b.isSignal(s) {
 				cell.Out = append(cell.Out, Pin{Name: s, Nets: []string{s}})
+			}
+		}
+		// An interface used inside but declared outside: one declared in
+		// the block drives its own net there, so it is among drives.
+		for _, s := range ifaces {
+			if !slices.Contains(drives, s) && !slices.ContainsFunc(cell.In, func(p Pin) bool { return p.Name == s }) {
+				cell.In = append(cell.In, Pin{Name: s, Nets: []string{s}, Interface: true})
 			}
 		}
 		return cell
@@ -442,7 +458,7 @@ func (b *schBuilder) childCell(c *Node) *Cell {
 		p := Pin{Name: pb.Name}
 		switch {
 		case pb.Interface != nil:
-			p.Nets = []string{b.interfaceNet(pb.Interface)}
+			p.Nets, p.Interface = []string{b.interfaceNet(pb.Interface)}, true
 		case pb.Expr != nil:
 			if pb.Direction == ast.DirOutput {
 				p.Nets = b.signals(lvalueRoots(pb.Expr))
@@ -460,27 +476,25 @@ func (b *schBuilder) childCell(c *Node) *Cell {
 }
 
 // interfaceNet is the net an interface port is connected to: the interface
-// instance's name when it is in this node, or else the name of this node's
-// own interface port it arrived through.
+// instance's own name ("bus", "bus[1]") when it is declared in this node or a
+// generate block around it, or else the name of the interface port of the
+// enclosing module it came in through.
 func (b *schBuilder) interfaceNet(iface *elab.Node) string {
-	if sym, ok := b.scope.Own(iface.Name); ok && sym != nil {
-		return iface.Name
-	}
-	for _, sym := range b.scope.Symbols() {
-		if sym.Kind == sema.SymPort {
-			if p, ok := sym.Decl.(*ast.Port); ok && p.Type.Name == ifaceModule(iface) {
-				return sym.Name
+	for n := b.node; n != nil; n = n.Parent {
+		if iface.Parent == n {
+			return iface.Name
+		}
+		if n.Kind != elab.KindInstance {
+			continue
+		}
+		for _, pb := range n.Ports {
+			if pb.Interface == iface {
+				return pb.Name
 			}
 		}
+		break
 	}
 	return iface.Name
-}
-
-func ifaceModule(e *elab.Node) string {
-	if e.Def != nil {
-		return e.Def.Name
-	}
-	return ""
 }
 
 // signals keeps the names that are signals (variables, nets and ports) of

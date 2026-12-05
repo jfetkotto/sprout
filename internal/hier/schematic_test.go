@@ -237,3 +237,100 @@ func TestNegedgeClock(t *testing.T) {
 		}
 	}
 }
+
+// A port connected to an element of an interface array is on the element's
+// own net, not on a port of the same interface type.
+func TestSchematicInterfaceArray(t *testing.T) {
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{filepath.Join("testdata", "sch_ifarr.sv")},
+		Tops:  []string{"arr_root"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range res.Diagnostics {
+		t.Errorf("diagnostic: %v", d)
+	}
+	var top *Node
+	for _, c := range Build(res.Design).Roots[0].Children {
+		if c.Name == "t" {
+			top = c
+		}
+	}
+	if top == nil {
+		t.Fatal("no t")
+	}
+	s := top.Schematic()
+	want := map[string]string{"u1": "bus[1]", "u2": "bus[2]", "us": "single", "up": "p"}
+	for name, net := range want {
+		c := cellNamed(s, CellInstance, name)
+		if c == nil {
+			t.Errorf("%s: no cell", name)
+			continue
+		}
+		if got := pinNets(c.In)["b"]; !slices.Equal(got, []string{net}) {
+			t.Errorf("%s: pin b on %q, want %q", name, got, net)
+		}
+	}
+	if c := cellNamed(s, CellInstance, "bus[1]"); c == nil || !slices.Equal(pinNets(c.Out)["bus[1]"], []string{"bus[1]"}) {
+		t.Errorf("element cell bus[1] = %+v", c)
+	}
+}
+
+// A generate block shows, as input pins, the interfaces from outside it that
+// are used inside, through nested blocks too; one declared inside it is not
+// a pin. An interface port used in a block is on the port's net.
+func TestSchematicBlockInterfacePins(t *testing.T) {
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{filepath.Join("testdata", "sch_ifblock.sv")},
+		Tops:  []string{"blk_root"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range res.Diagnostics {
+		t.Errorf("diagnostic: %v", d)
+	}
+	var m *Node
+	for _, c := range Build(res.Design).Roots[0].Children {
+		if c.Name == "m" {
+			m = c
+		}
+	}
+	if m == nil {
+		t.Fatal("no m")
+	}
+	s := m.Schematic()
+	pinsOf := func(c *Cell) []string {
+		var out []string
+		for _, p := range c.In {
+			if !p.Interface {
+				t.Errorf("%s: pin %s is not marked as an interface", c.Name, p.Name)
+			}
+			out = append(out, p.Nets...)
+		}
+		slices.Sort(out)
+		return out
+	}
+	want := map[string][]string{
+		"gr[0]": {"grid[0][0]", "grid[0][1]"},
+		"gr[1]": {"grid[1][0]", "grid[1][1]"},
+		"pass":  {"single", "up"},
+		"own":   nil,
+	}
+	for name, nets := range want {
+		c := cellNamed(s, CellBlock, name)
+		if c == nil {
+			t.Errorf("%s: no block cell", name)
+			continue
+		}
+		if got := pinsOf(c); !slices.Equal(got, nets) {
+			t.Errorf("%s: interface pins %q, want %q", name, got, nets)
+		}
+	}
+	// Inside the block the leaf is on the port's net too.
+	pass := cellNamed(s, CellBlock, "pass").Node.Schematic()
+	if got := pinNets(cellNamed(pass, CellInstance, "p").In)["b"]; !slices.Equal(got, []string{"up"}) {
+		t.Errorf("pass.p: pin b on %q, want up", got)
+	}
+}
