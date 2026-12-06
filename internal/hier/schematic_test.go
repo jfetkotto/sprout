@@ -397,3 +397,130 @@ func TestSchematicInterfaceArraysAcrossInstanceArrays(t *testing.T) {
 		}
 	}
 }
+
+func TestNetDeclaredWithValue(t *testing.T) {
+	// "wire sum = a & b;" is a continuous assignment, so sum has a driver; a
+	// variable's value is only its initial value.
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{filepath.Join("testdata", "net_init.sv")},
+		Tops:  []string{"ni_top"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := Build(res.Design)
+	top := tr.Roots[0]
+	s := top.Schematic()
+	assigns := 0
+	for _, c := range s.Cells {
+		if c.Kind == CellLogic && c.Name == "assign" {
+			assigns++
+			if g := c.Logic(); len(g.Ports) == 0 {
+				t.Errorf("assign has no gates or ports: %+v", g)
+			}
+		}
+	}
+	if assigns != 1 {
+		t.Errorf("assign cells = %d, want 1 (sum; seed is a variable)", assigns)
+	}
+	if e, ok := top.Driver("sum"); !ok || e.Cell == nil || e.Cell.Name != "assign" {
+		t.Errorf("sum: driver %v, %v", e.Name(), ok)
+	}
+	// Inside the block, inner is driven by its own declaration and reads sum.
+	var blk *Node
+	for _, n := range tr.All {
+		if n.Kind == Block {
+			blk = n
+		}
+	}
+	if e, ok := blk.Driver("inner"); !ok || e.Cell == nil || e.Cell.Name != "assign" {
+		t.Errorf("inner: driver %v, %v", e.Name(), ok)
+	}
+}
+
+func TestEveryWayOfDrivingANet(t *testing.T) {
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{filepath.Join("testdata", "drivers.sv")},
+		Tops:  []string{"dr_top"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	top := Build(res.Design).Roots[0]
+	for net, want := range map[string]string{
+		"g_and":    "and g1",      // a gate primitive (LRM 28.4)
+		"g_buf":    "buf g2",      // its output is not its last terminal
+		"tsk":      "always_comb", // a task's output argument (LRM 13.5)
+		"plain":    "always_comb",
+		"via_leaf": "u",
+		"t_out":    "assign",
+	} {
+		ds := top.drivers(net)
+		if len(ds) != 1 || ds[0].Cell == nil || ds[0].Cell.Name != want {
+			t.Errorf("%s: drivers %v, want one from %s", net, endNames(ds), want)
+		}
+	}
+	// A value at declaration is the initial value of a variable, not a driver.
+	for _, net := range []string{"ini", "v_port"} {
+		if ds := top.drivers(net); len(ds) != 0 {
+			t.Errorf("%s: drivers %v, want none", net, endNames(ds))
+		}
+	}
+	// Each cloud is drawn with the outputs it drives: the gate's, and the
+	// call's argument.
+	outs := map[string]bool{}
+	for _, c := range top.Schematic().Cells {
+		if c.Kind != CellLogic {
+			continue
+		}
+		g := c.Logic()
+		if c.Name == "and g1" && len(g.Cells) == 0 {
+			t.Errorf("and g1 has no gate drawn: %+v", g)
+		}
+		for _, p := range g.Ports {
+			if p.Dir == Out {
+				outs[p.Name] = true
+			}
+		}
+	}
+	for _, n := range []string{"g_and", "g_buf", "tsk", "plain"} {
+		if !outs[n] {
+			t.Errorf("no cloud draws an output %s (have %v)", n, outs)
+		}
+	}
+}
+
+func TestValuesAtDeclaration(t *testing.T) {
+	// A net's value is a driver; a variable's is only where it starts, so it
+	// adds no driver of its own, nor does a local one inside a process.
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{filepath.Join("testdata", "initial.sv")},
+		Tops:  []string{"in_top"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := Build(res.Design)
+	top := tr.Roots[0]
+	for net, want := range map[string]string{
+		"w_net": "assign", "w_tri1": "assign", "w_uwire": "assign",
+		"r_flop": "r_flop", "c_comb": "always_comb",
+	} {
+		ds := top.drivers(net)
+		if len(ds) != 1 || ds[0].Cell == nil || ds[0].Cell.Name != want {
+			t.Errorf("%s: drivers %v, want one from %s", net, endNames(ds), want)
+		}
+	}
+	for _, net := range []string{"v_init", "t"} {
+		if ds := top.drivers(net); len(ds) != 0 {
+			t.Errorf("%s: drivers %v, want none", net, endNames(ds))
+		}
+	}
+	for _, n := range tr.All {
+		if n.Kind == Block {
+			if ds := n.drivers("g_net"); len(ds) != 1 || ds[0].Cell.Name != "assign" {
+				t.Errorf("g_net in %s: drivers %v", n.Path, endNames(ds))
+			}
+		}
+	}
+}
