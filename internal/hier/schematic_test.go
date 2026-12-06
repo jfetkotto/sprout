@@ -489,3 +489,38 @@ func TestEveryWayOfDrivingANet(t *testing.T) {
 		}
 	}
 }
+
+func TestValuesAtDeclaration(t *testing.T) {
+	// A net's value is a driver; a variable's is only where it starts, so it
+	// adds no driver of its own, nor does a local one inside a process.
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{filepath.Join("testdata", "initial.sv")},
+		Tops:  []string{"in_top"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := Build(res.Design)
+	top := tr.Roots[0]
+	for net, want := range map[string]string{
+		"w_net": "assign", "w_tri1": "assign", "w_uwire": "assign",
+		"r_flop": "r_flop", "c_comb": "always_comb",
+	} {
+		ds := top.drivers(net)
+		if len(ds) != 1 || ds[0].Cell == nil || ds[0].Cell.Name != want {
+			t.Errorf("%s: drivers %v, want one from %s", net, endNames(ds), want)
+		}
+	}
+	for _, net := range []string{"v_init", "t"} {
+		if ds := top.drivers(net); len(ds) != 0 {
+			t.Errorf("%s: drivers %v, want none", net, endNames(ds))
+		}
+	}
+	for _, n := range tr.All {
+		if n.Kind == Block {
+			if ds := n.drivers("g_net"); len(ds) != 1 || ds[0].Cell.Name != "assign" {
+				t.Errorf("g_net in %s: drivers %v", n.Path, endNames(ds))
+			}
+		}
+	}
+}
