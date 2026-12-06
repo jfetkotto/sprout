@@ -69,6 +69,19 @@ func buildLogic(c *Cell) *Schematic {
 			a := &d.Assigns[i]
 			b.assign(a.LHS, b.expr(a.RHS, e), e)
 		}
+	case *ast.GateInstantiation:
+		outs, ins := gateTerminals(d.Gate, c.gate.Terminals)
+		var pins []Pin
+		for _, x := range ins {
+			pins = append(pins, pin("", b.expr(x, e)))
+		}
+		var names []string
+		for _, o := range outs {
+			names = append(names, ast.ExprString(o))
+		}
+		for i, n := range b.gate(d.Gate, pins, names...) {
+			b.assign(outs[i], n, e)
+		}
 	case *ast.Variable: // a net declared with a value
 		lhs := &ast.Ident{Name: d.Name}
 		lhs.SetPos(d.Pos())
@@ -418,6 +431,16 @@ func (b *logicBuilder) opaque(s ast.Stmt, e env) {
 			}
 			reads = addAll(reads, b.sch.readsExcept(n.LHS, true, b.local))
 			reads = addAll(reads, b.sch.readsExcept(n.RHS, false, b.local))
+			return false
+		case *ast.Call:
+			for _, x := range b.sch.callWrites(n) {
+				for _, r := range lvalueRoots(x) {
+					if !b.local[r] {
+						writes = addAll(writes, b.sch.signals([]string{r}))
+					}
+				}
+			}
+			reads = addAll(reads, b.sch.readsExcept(n, false, b.local))
 			return false
 		case ast.Expr:
 			reads = addAll(reads, b.sch.readsExcept(n, false, b.local))

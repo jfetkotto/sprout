@@ -437,3 +437,55 @@ func TestNetDeclaredWithValue(t *testing.T) {
 		t.Errorf("inner: driver %v, %v", e.Name(), ok)
 	}
 }
+
+func TestEveryWayOfDrivingANet(t *testing.T) {
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{filepath.Join("testdata", "drivers.sv")},
+		Tops:  []string{"dr_top"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	top := Build(res.Design).Roots[0]
+	for net, want := range map[string]string{
+		"g_and":    "and g1",      // a gate primitive (LRM 28.4)
+		"g_buf":    "buf g2",      // its output is not its last terminal
+		"tsk":      "always_comb", // a task's output argument (LRM 13.5)
+		"plain":    "always_comb",
+		"via_leaf": "u",
+		"t_out":    "assign",
+	} {
+		ds := top.drivers(net)
+		if len(ds) != 1 || ds[0].Cell == nil || ds[0].Cell.Name != want {
+			t.Errorf("%s: drivers %v, want one from %s", net, endNames(ds), want)
+		}
+	}
+	// A value at declaration is the initial value of a variable, not a driver.
+	for _, net := range []string{"ini", "v_port"} {
+		if ds := top.drivers(net); len(ds) != 0 {
+			t.Errorf("%s: drivers %v, want none", net, endNames(ds))
+		}
+	}
+	// Each cloud is drawn with the outputs it drives: the gate's, and the
+	// call's argument.
+	outs := map[string]bool{}
+	for _, c := range top.Schematic().Cells {
+		if c.Kind != CellLogic {
+			continue
+		}
+		g := c.Logic()
+		if c.Name == "and g1" && len(g.Cells) == 0 {
+			t.Errorf("and g1 has no gate drawn: %+v", g)
+		}
+		for _, p := range g.Ports {
+			if p.Dir == Out {
+				outs[p.Name] = true
+			}
+		}
+	}
+	for _, n := range []string{"g_and", "g_buf", "tsk", "plain"} {
+		if !outs[n] {
+			t.Errorf("no cloud draws an output %s (have %v)", n, outs)
+		}
+	}
+}

@@ -91,6 +91,7 @@ type Cell struct {
 	implicit map[string]bool
 	reset    string
 	gates    *Schematic
+	gate     *ast.GateInstance // for a gate primitive, which of src's instances
 }
 
 // NetName is the net a port is wired to.
@@ -254,6 +255,28 @@ func (b *schBuilder) decl(d ast.Decl) {
 		}
 		c := &Cell{Kind: CellLogic, Name: "assign", Line: line(d), src: d, scope: b.scope, implicit: b.implicit}
 		b.addLogic(c, b.reads(d.InitialExpr, false), b.signals([]string{d.Name}))
+	case *ast.GateInstantiation:
+		for i := range d.Instances {
+			g := &d.Instances[i]
+			outs, ins := gateTerminals(d.Gate, g.Terminals)
+			if len(outs) == 0 {
+				continue // a bidirectional switch drives neither side
+			}
+			name := d.Gate
+			if g.Name != "" {
+				name += " " + g.Name
+			}
+			c := &Cell{Kind: CellLogic, Name: name, Line: line(g), src: d, gate: g, scope: b.scope, implicit: b.implicit}
+			var o, in []string
+			for _, x := range outs {
+				o = addAll(o, b.signals(lvalueRoots(x)))
+				in = addAll(in, b.reads(x, true))
+			}
+			for _, x := range ins {
+				in = addAll(in, b.reads(x, false))
+			}
+			b.addLogic(c, in, o)
+		}
 	case *ast.ContinuousAssign:
 		c := &Cell{Kind: CellLogic, Name: "assign", Line: line(d), src: d, scope: b.scope, implicit: b.implicit}
 		var outs, ins []string
@@ -287,6 +310,16 @@ func (b *schBuilder) decl(d ast.Decl) {
 				ins = addAll(ins, b.readsExcept(n.LHS, true, local))
 				ins = addAll(ins, b.readsExcept(n.RHS, false, local))
 				return false
+			case *ast.Call:
+				for _, x := range b.callWrites(n) {
+					for _, r := range lvalueRoots(x) {
+						if !local[r] {
+							outs = addAll(outs, b.signals([]string{r}))
+						}
+					}
+				}
+				ins = addAll(ins, b.readsExcept(n, false, local))
+				return false
 			case ast.Expr:
 				ins = addAll(ins, b.readsExcept(n, false, local))
 				return false
@@ -295,6 +328,79 @@ func (b *schBuilder) decl(d ast.Decl) {
 		})
 		b.addLogic(c, ins, outs)
 	}
+}
+
+// gateTerminals splits a gate primitive's terminals into those it drives and
+// those it reads (LRM 28.4, 28.5, 28.8): the first is the output of most
+// gates, every one but the last of a buf or not, and a pull gate has only an
+// output. A bidirectional switch (tran and the like) has none.
+func gateTerminals(gate string, t []ast.Expr) (outs, ins []ast.Expr) {
+	switch gate {
+	case "buf", "not":
+		if len(t) > 1 {
+			return t[:len(t)-1], t[len(t)-1:]
+		}
+	case "pullup", "pulldown":
+		return t, nil
+	case "tran", "rtran", "tranif0", "tranif1", "rtranif0", "rtranif1":
+		return nil, nil
+	}
+	if len(t) > 0 {
+		return t[:1], t[1:]
+	}
+	return nil, nil
+}
+
+// callWrites are the arguments of a call to a task or function of the scope
+// that the callee writes: its output, inout and ref arguments (LRM 13.5).
+// Calls it cannot resolve to a declaration, such as methods, write nothing.
+func (b *schBuilder) callWrites(c *ast.Call) []ast.Expr {
+	id, ok := c.Func.(*ast.Ident)
+	if !ok {
+		return nil
+	}
+	sym := b.scope.Lookup(id.Name).Symbol
+	if sym == nil {
+		return nil
+	}
+	var formals []ast.Arg
+	switch d := sym.Decl.(type) {
+	case *ast.Task:
+		formals = d.Args
+	case *ast.Function:
+		formals = d.Args
+	default:
+		return nil
+	}
+	// A formal written with no direction has the previous one's (LRM 13.5.2).
+	dirs := make([]ast.Direction, len(formals))
+	prev := ast.DirInput
+	for i, f := range formals {
+		if f.Direction != ast.DirUnspecified {
+			prev = f.Direction
+		}
+		dirs[i] = prev
+	}
+	writes := func(i int) bool {
+		return i >= 0 && i < len(formals) && (dirs[i] == ast.DirOutput || dirs[i] == ast.DirInout || (dirs[i] == ast.DirRef && !formals[i].Const))
+	}
+	var out []ast.Expr
+	for i, a := range c.Args {
+		switch a := a.(type) {
+		case *ast.Empty:
+		case *ast.NamedArg:
+			for j, f := range formals {
+				if f.Name == a.Name && writes(j) && a.Value != nil {
+					out = append(out, a.Value)
+				}
+			}
+		default:
+			if writes(i) {
+				out = append(out, a)
+			}
+		}
+	}
+	return out
 }
 
 // addLogic adds a logic cell reading ins and driving outs. A signal it both
