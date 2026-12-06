@@ -157,6 +157,9 @@ func buildSchematic(n *Node) *Schematic {
 	}
 	s.Cells = b.cells
 	slices.SortStableFunc(s.Cells, func(a, b *Cell) int { return a.Line - b.Line })
+	if n.Kind == Block {
+		s.Ports = b.blockPorts(e.Scope, s.Cells)
+	}
 	return s
 }
 
@@ -544,45 +547,75 @@ func isConst(e ast.Expr) bool {
 	return !found
 }
 
+// blockEdge is where a generate block meets the node around it: the signals
+// its cells read from outside, and those they drive there. Only signals
+// declared outside the block count; one the block reads and drives is an
+// output.
+func (b *schBuilder) blockEdge(own *sema.Scope, cells []*Cell) (in, out []Pin) {
+	var reads, drives, ifaces []string
+	for _, ic := range cells {
+		for _, p := range ic.In {
+			reads = addAll(reads, p.Nets)
+			if p.Interface {
+				ifaces = addAll(ifaces, p.Nets)
+			}
+		}
+		for _, p := range ic.Out {
+			drives = addAll(drives, p.Nets)
+		}
+	}
+	outside := func(name string) bool {
+		sym, ok := own.Own(name)
+		return !ok || sym == nil
+	}
+	for _, s := range reads {
+		if outside(s) && !slices.Contains(drives, s) && b.isSignal(s) {
+			in = append(in, Pin{Name: s, Nets: []string{s}, Interface: slices.Contains(ifaces, s)})
+		}
+	}
+	for _, s := range drives {
+		if outside(s) && b.isSignal(s) {
+			out = append(out, Pin{Name: s, Nets: []string{s}})
+		}
+	}
+	// An interface used inside but declared outside: one declared in the
+	// block drives its own net there, so it is among drives.
+	for _, s := range ifaces {
+		if !slices.Contains(drives, s) && !slices.ContainsFunc(in, func(p Pin) bool { return p.Name == s }) {
+			in = append(in, Pin{Name: s, Nets: []string{s}, Interface: true})
+		}
+	}
+	return in, out
+}
+
+// blockPorts are a generate block's ports: the signals it takes from the
+// node around it and the ones it drives there, which the block is drawn with
+// in that node's schematic. An interface is an inout port.
+func (b *schBuilder) blockPorts(own *sema.Scope, cells []*Cell) []SchPort {
+	in, out := b.blockEdge(own, cells)
+	var ports []SchPort
+	add := func(pins []Pin, dir PinDir) {
+		for _, p := range pins {
+			sp := SchPort{Name: p.Name, Dir: dir}
+			if p.Interface {
+				sp.Dir = InOut
+			}
+			if sym := b.scope.Lookup(p.Name).Symbol; sym != nil {
+				sp.Bits, sp.Line = b.bits(sym), line(sym.Decl)
+			}
+			ports = append(ports, sp)
+		}
+	}
+	add(in, In)
+	add(out, Out)
+	return ports
+}
+
 // childCell is a child instance or generate block as a cell.
 func (b *schBuilder) childCell(c *Node) *Cell {
 	if c.Kind == Block {
 		cell := &Cell{Kind: CellBlock, Name: c.Name, Node: c, Line: c.Line}
-		inner := c.Schematic()
-		var reads, drives, ifaces []string
-		for _, ic := range inner.Cells {
-			for _, p := range ic.In {
-				reads = addAll(reads, p.Nets)
-				if p.Interface {
-					ifaces = addAll(ifaces, p.Nets)
-				}
-			}
-			for _, p := range ic.Out {
-				drives = addAll(drives, p.Nets)
-			}
-		}
-		// Only the signals declared outside the block are its pins.
-		outside := func(name string) bool {
-			sym, ok := c.src.Scope.Own(name)
-			return !ok || sym == nil
-		}
-		for _, s := range reads {
-			if outside(s) && !slices.Contains(drives, s) && b.isSignal(s) {
-				cell.In = append(cell.In, Pin{Name: s, Nets: []string{s}, Interface: slices.Contains(ifaces, s)})
-			}
-		}
-		for _, s := range drives {
-			if outside(s) && b.isSignal(s) {
-				cell.Out = append(cell.Out, Pin{Name: s, Nets: []string{s}})
-			}
-		}
-		// An interface used inside but declared outside: one declared in
-		// the block drives its own net there, so it is among drives.
-		for _, s := range ifaces {
-			if !slices.Contains(drives, s) && !slices.ContainsFunc(cell.In, func(p Pin) bool { return p.Name == s }) {
-				cell.In = append(cell.In, Pin{Name: s, Nets: []string{s}, Interface: true})
-			}
-		}
+		cell.In, cell.Out = b.blockEdge(c.src.Scope, c.Schematic().Cells)
 		return cell
 	}
 	cell := &Cell{Kind: CellInstance, Name: c.Name, Label: c.Module, Node: c, Line: c.Line}

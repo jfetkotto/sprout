@@ -111,6 +111,21 @@ func TestSchematicBlock(t *testing.T) {
 	if !slices.Equal(pinNets(g.In)["count"], []string{"count"}) || !slices.Equal(pinNets(g.Out)["dup"], []string{"dup"}) {
 		t.Errorf("g[1] pins: in %+v, out %+v", g.In, g.Out)
 	}
+	// Inside, the same signals are its ports, so they are drawn from the edge.
+	ports := map[string]PinDir{}
+	for _, p := range g.Node.Schematic().Ports {
+		ports[p.Name] = p.Dir
+	}
+	if d, ok := ports["count"]; !ok || d != In {
+		t.Errorf("g[1] port count = %v, %v (ports %v)", d, ok, ports)
+	}
+	if d, ok := ports["dup"]; !ok || d != Out {
+		t.Errorf("g[1] port dup = %v, %v (ports %v)", d, ok, ports)
+	}
+	// A net from outside is driven where the parent drives it.
+	if e, ok := g.Node.Driver("count"); !ok || e.Node != g.Node.Parent {
+		t.Errorf("count in g[1]: driver %v, %v", e.Name(), ok)
+	}
 }
 
 func gateLabels(s *Schematic) []string {

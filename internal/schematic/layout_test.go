@@ -152,3 +152,23 @@ func TestTrackOrder(t *testing.T) {
 		t.Errorf("order = %s, %s", got[0].net, got[1].net)
 	}
 }
+
+// TestBlockNetsAreDrawnFromItsPorts checks that a signal a generate block
+// takes from its parent has a driver, its port, in the block's own drawing.
+func TestBlockNetsAreDrawnFromItsPorts(t *testing.T) {
+	_, s := drawing(t)
+	var g *hier.Cell
+	for _, c := range s.Cells {
+		if c.Kind == hier.CellBlock && c.Name == "g[1]" {
+			g = c
+		}
+	}
+	if g == nil {
+		t.Fatal("no g[1]")
+	}
+	d := Layout(g.Node.Schematic())
+	i := d.NetNamed("count")
+	if i < 0 || len(d.Nets[i].Drivers) != 1 || len(d.Nets[i].Loads) == 0 {
+		t.Fatalf("count in g[1]: %+v", d.Nets)
+	}
+}
