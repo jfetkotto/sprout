@@ -397,3 +397,43 @@ func TestSchematicInterfaceArraysAcrossInstanceArrays(t *testing.T) {
 		}
 	}
 }
+
+func TestNetDeclaredWithValue(t *testing.T) {
+	// "wire sum = a & b;" is a continuous assignment, so sum has a driver; a
+	// variable's value is only its initial value.
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{filepath.Join("testdata", "net_init.sv")},
+		Tops:  []string{"ni_top"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := Build(res.Design)
+	top := tr.Roots[0]
+	s := top.Schematic()
+	assigns := 0
+	for _, c := range s.Cells {
+		if c.Kind == CellLogic && c.Name == "assign" {
+			assigns++
+			if g := c.Logic(); len(g.Ports) == 0 {
+				t.Errorf("assign has no gates or ports: %+v", g)
+			}
+		}
+	}
+	if assigns != 1 {
+		t.Errorf("assign cells = %d, want 1 (sum; seed is a variable)", assigns)
+	}
+	if e, ok := top.Driver("sum"); !ok || e.Cell == nil || e.Cell.Name != "assign" {
+		t.Errorf("sum: driver %v, %v", e.Name(), ok)
+	}
+	// Inside the block, inner is driven by its own declaration and reads sum.
+	var blk *Node
+	for _, n := range tr.All {
+		if n.Kind == Block {
+			blk = n
+		}
+	}
+	if e, ok := blk.Driver("inner"); !ok || e.Cell == nil || e.Cell.Name != "assign" {
+		t.Errorf("inner: driver %v, %v", e.Name(), ok)
+	}
+}

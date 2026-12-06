@@ -246,6 +246,14 @@ func line(n ast.Node) int {
 // decl adds the cells of one declaration of the node's own body.
 func (b *schBuilder) decl(d ast.Decl) {
 	switch d := d.(type) {
+	case *ast.Variable:
+		// A net declared with a value, "wire w = a & b;", is a continuous
+		// assignment (LRM 6.10). A variable's is only its initial value.
+		if d.InitialExpr == nil || (d.NetQualifier == "" && !netTypeNames[d.Type.Name]) {
+			return
+		}
+		c := &Cell{Kind: CellLogic, Name: "assign", Line: line(d), src: d, scope: b.scope, implicit: b.implicit}
+		b.addLogic(c, b.reads(d.InitialExpr, false), b.signals([]string{d.Name}))
 	case *ast.ContinuousAssign:
 		c := &Cell{Kind: CellLogic, Name: "assign", Line: line(d), src: d, scope: b.scope, implicit: b.implicit}
 		var outs, ins []string

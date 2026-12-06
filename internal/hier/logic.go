@@ -69,6 +69,10 @@ func buildLogic(c *Cell) *Schematic {
 			a := &d.Assigns[i]
 			b.assign(a.LHS, b.expr(a.RHS, e), e)
 		}
+	case *ast.Variable: // a net declared with a value
+		lhs := &ast.Ident{Name: d.Name}
+		lhs.SetPos(d.Pos())
+		b.assign(lhs, b.expr(d.InitialExpr, e), e)
 	case *ast.Always:
 		b.local = localNames(d.Body)
 		body := d.Body
