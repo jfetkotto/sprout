@@ -15,6 +15,8 @@ import (
 	"github.com/jfetkotto/svparse/v2/parser"
 	"github.com/jfetkotto/svparse/v2/preprocessor"
 	"github.com/jfetkotto/svparse/v2/sema"
+
+	"github.com/jfetkotto/sprout/internal/vhdl"
 )
 
 // Options say what to load.
@@ -50,6 +52,9 @@ type Result struct {
 	// LibFiles are the library files among Files: from "-v", library lists
 	// and library directories. The modules they define are library cells.
 	LibFiles []string
+	// Unsized are the ports, by module, of VHDL entities whose size could not
+	// be worked out; whatever size elaboration gave them means nothing.
+	Unsized map[string][]string
 	// Diagnostics are the problems svparse found while parsing and
 	// elaborating, sorted. The hierarchy is still usable when there are
 	// errors: elaboration keeps whatever it could build.
@@ -191,14 +196,47 @@ func Load(ctx context.Context, opts Options) (*Result, error) {
 		liveDirs = append(liveDirs, d.Path)
 	}
 
+	var entities vhdlSources
+	var vhdlErr error
+	// takeVHDL reads the VHDL files among paths and returns the rest.
+	takeVHDL := func(paths []string) []string {
+		var rest []string
+		for _, p := range paths {
+			if !vhdl.IsFile(p) {
+				rest = append(rest, p)
+			} else if err := entities.read(p); err != nil && vhdlErr == nil {
+				vhdlErr = err
+			}
+		}
+		return rest
+	}
+	all := files
+	files = takeVHDL(files)
+	libFiles = takeVHDL(libFiles)
+
 	parsed := append(parseUnit(files, inc, macros), parseFiles(libFiles, inc, macros)...)
 	if len(liveDirs) > 0 {
-		found := searchLibDirs(parsed, liveDirs, libExts(exts), fresh, func(paths []string) []parsedFile {
-			return parseFiles(paths, inc, macros)
+		found := searchLibDirs(parsed, liveDirs, libExts(exts), entities.has, fresh, func(paths []string) []parsedFile {
+			return parseFiles(takeVHDL(paths), inc, macros)
 		})
 		for _, p := range found {
 			parsed = append(parsed, p)
 			libFiles = append(libFiles, p.path)
+		}
+	}
+
+	if vhdlErr != nil {
+		return nil, vhdlErr
+	}
+	vhd := entities.stubs(parsed)
+	parsed = append(parsed, vhd.parsed...)
+	libFiles = append(libFiles, vhd.paths...)
+	for _, d := range vhd.diags {
+		set.Add(d)
+	}
+	for _, t := range opts.Tops {
+		if vhd.modules[t] {
+			return nil, fmt.Errorf("top %q is a VHDL entity, and only its ports are read", t)
 		}
 	}
 
@@ -216,13 +254,23 @@ func Load(ctx context.Context, opts Options) (*Result, error) {
 	tops := opts.Tops
 	if len(tops) == 0 && len(libFiles) > 0 {
 		tops = designTops(comp, files)
+		// With no top of its own, elaboration would pick an entity.
+		if len(tops) == 0 && len(vhd.paths) > 0 {
+			return nil, fmt.Errorf("the design has no top-level modules")
+		}
 	}
 	design, ds := elab.Elaborate(ctx, comp, elab.Options{Tops: tops, KeepUnresolved: true, MaxSteps: opts.MaxSteps})
 	set.AddAll(ds)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	res := &Result{Design: design, Files: append(files, libFiles...), LibFiles: libFiles, Diagnostics: set.Sorted()}
+	// Every file once: those of the design, VHDL among them, then libraries.
+	for _, f := range libFiles {
+		if !slices.Contains(all, f) {
+			all = append(all, f)
+		}
+	}
+	res := &Result{Design: design, Files: all, LibFiles: libFiles, Unsized: vhd.unsized, Diagnostics: set.Sorted()}
 	if design == nil || len(design.Tops) == 0 {
 		if len(opts.Tops) > 0 {
 			return nil, fmt.Errorf("top %s not found in the design", quoteList(opts.Tops))

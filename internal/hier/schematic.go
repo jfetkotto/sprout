@@ -183,6 +183,13 @@ func buildSchematic(n *Node) *Schematic {
 	if n.Kind == Instance {
 		s.Ports = b.ports()
 	}
+	if n.VHDL && n.tree != nil {
+		for i, p := range s.Ports {
+			if slices.Contains(n.tree.Unsized[n.Module], p.Name) {
+				s.Ports[i].Bits = 0
+			}
+		}
+	}
 	for _, d := range ownBody(e) {
 		b.decl(d)
 	}
@@ -737,6 +744,9 @@ func (b *schBuilder) childCell(c *Node) *Cell {
 			cell.In = append(cell.In, p)
 		}
 		return cell
+	}
+	if c.VHDL {
+		cell.Label += " [vhdl]"
 	}
 	if c.DefKind == "interface" {
 		// An interface is a bundle the modules on it share: it drives a net

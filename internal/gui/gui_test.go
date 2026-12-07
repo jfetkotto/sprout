@@ -482,3 +482,21 @@ func TestSearchFilters(t *testing.T) {
 		}
 	}
 }
+
+func TestVHDLTone(t *testing.T) {
+	dir := filepath.Join("..", "design", "testdata", "vhdl")
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{filepath.Join(dir, "mixed.sv"), filepath.Join(dir, "inv.vhd")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := newHandler(Options{Tree: hier.Build(res.Design, res.LibFiles...), Result: res}, true)
+	var n struct {
+		Tone string `json:"tone"`
+	}
+	get(t, h, "/api/node/1", &n)
+	if n.Tone != "vhdl" {
+		t.Errorf("tone %q", n.Tone)
+	}
+}

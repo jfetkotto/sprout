@@ -28,7 +28,7 @@ Flags:
                        uses; files it names that are missing are warnings
                        (repeatable)
   --lib-dir dir        a library directory: a module the design uses but does
-                       not define is read from dir/<module>.v or .sv
+                       not define is read from dir/<module>.v, .sv or .vhd
                        (repeatable; "-y dir" in a file list)
   --top module         elaborate this module as a root (repeatable); by
                        default every module nothing instantiates

@@ -56,6 +56,7 @@ func Gui(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	tree := hier.Build(res.Design, res.LibFiles...)
+	tree.Unsized = res.Unsized
 	took := time.Since(start)
 	fmt.Fprintln(stdout, summary(tree, res, took))
 

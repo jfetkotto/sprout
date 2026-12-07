@@ -12,16 +12,20 @@ import (
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/elab"
 	"github.com/jfetkotto/svparse/v2/sema"
+
+	"github.com/jfetkotto/sprout/internal/vhdl"
 )
 
-// Tag marks an instance that is not the design's own RTL, for a browser to
-// show after its module name: " [?]" for a black box, " [lib]" for a library
-// cell, else "". It is text, not colour, as colours are kept for power
+// Tag marks an instance whose RTL is not all there to see, for a browser to
+// show after its module name: " [?]" for a black box, " [vhdl]" for a VHDL
+// entity, " [lib]" for a library cell, else "". It is text, not colour, as colours are kept for power
 // domains.
 func Tag(n *Node) string {
 	switch {
 	case n.Unresolved:
 		return " [?]"
+	case n.VHDL:
+		return " [vhdl]"
 	case n.Library:
 		return " [lib]"
 	}
@@ -81,6 +85,9 @@ type Node struct {
 	// Library is true for an instance of a module defined in a library file
 	// (a cell or macro model, not the design's own RTL).
 	Library bool
+	// VHDL is true for an instance of a VHDL entity, of which only the
+	// generics and ports are known.
+	VHDL bool
 	// DefFile and DefLine (1-based) locate the definition of an instance.
 	DefFile string
 	DefLine int
@@ -121,6 +128,9 @@ type Tree struct {
 	All []*Node
 	// Unresolved counts the black boxes.
 	Unresolved int
+	// Unsized are the ports, by module, of VHDL entities whose size is not
+	// known (design.Result.Unsized); set it before any schematic is asked for.
+	Unsized map[string][]string
 
 	model *sema.Model
 }
@@ -181,7 +191,8 @@ func Build(d *elab.Design, libFiles ...string) *Tree {
 					n.DefFile = p.File
 				}
 			}
-			n.Library = lib[filepath.Clean(n.DefFile)]
+			n.VHDL = vhdl.IsFile(n.DefFile)
+			n.Library = !n.VHDL && lib[filepath.Clean(n.DefFile)]
 		}
 		if e.Decl != nil {
 			p := e.Decl.Pos()

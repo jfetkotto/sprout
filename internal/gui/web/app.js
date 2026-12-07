@@ -156,8 +156,8 @@ async function start() {
   render();
 }
 
-// tone is "macro" for an instance of a library cell, "unresolved" for a
-// black box (a module defined nowhere), else "".
+// tone is "macro" for an instance of a library cell, "vhdl" for one of a VHDL
+// entity, "unresolved" for a black box (a module defined nowhere), else "".
 function tone(i) {
   return (T.tone && T.tone[i]) || "";
 }
@@ -165,7 +165,7 @@ function tone(i) {
 // tag marks a library cell or black box after its module name, as the
 // terminal browser does: text, since colours are kept for power domains.
 function tag(t) {
-  return t === "unresolved" ? " [?]" : t === "macro" ? " [lib]" : "";
+  return { unresolved: " [?]", vhdl: " [vhdl]", macro: " [lib]" }[t] || "";
 }
 
 function isBlackBox(i) {
@@ -700,6 +700,7 @@ function infoContent(n) {
   else kv(n.defKind, el("span", "module", n.module));
   if (n.tone === "unresolved") kv("status", "module not found: blackboxed");
   if (n.tone === "macro") kv("source", "library cell");
+  if (n.tone === "vhdl") kv("source", "VHDL entity (ports only)");
   if (n.instance) kv("instance", n.instance);
   if (n.defined) kv("defined", n.defined);
   kv("children", String(n.children));
