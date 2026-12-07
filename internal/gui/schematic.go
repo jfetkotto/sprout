@@ -38,6 +38,8 @@ type objectJSON struct {
 	Kind  string `json:"kind"`
 	Name  string `json:"name"`
 	Label string `json:"label,omitempty"`
+	// Line is where logic is written, which names it in messages.
+	Line int `json:"line,omitempty"`
 	// Dir is a port's direction: in, out or inout.
 	Dir string `json:"dir,omitempty"`
 	// Node is the hierarchy node an instance or block is, or -1.
@@ -233,7 +235,7 @@ func (s *schematics) get(n *hier.Node, cloud int) *schematicJSON {
 			}
 			j.Info = append(j.Info, at(c.Line)...)
 		case hier.CellLogic:
-			j.Kind = "logic"
+			j.Kind, j.Line = "logic", c.Line
 			add("kind", "logic")
 			add("reads", names(c.In))
 			add("drives", names(c.Out))
@@ -273,6 +275,31 @@ func (s *schematics) source(n *hier.Node, c *hier.Cell) *sourceJSON {
 		return nil
 	}
 	return &sourceJSON{File: hier.RelPath(file), From: from, To: to, Lines: lines[from-1 : to]}
+}
+
+// netInfoJSON describes a signal for the info pane (hier.Node.NetInfo). Rows
+// is empty for a net that is not a signal.
+type netInfoJSON struct {
+	Rows []infoRowJSON `json:"rows"`
+}
+
+type infoRowJSON struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+	Depth int    `json:"depth,omitempty"`
+}
+
+// net describes the signal name of node n. It is asked for one net at a time,
+// as working out every net's uses with the schematic would be slow.
+func (s *schematics) net(n *hier.Node, name string) netInfoJSON {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rows, _ := n.NetInfo(name)
+	out := netInfoJSON{Rows: []infoRowJSON{}}
+	for _, r := range rows {
+		out.Rows = append(out.Rows, infoRowJSON(r))
+	}
+	return out
 }
 
 // traceJSON is where a net goes across the hierarchy: its driver, or its

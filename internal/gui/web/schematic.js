@@ -354,9 +354,10 @@ function endName(e) {
 }
 
 // pinName names pin p of object o in a message: "u_alu.y", or for a
-// flop's clock, drawn as a triangle named ">", "count clock" (as
-// hier.PinName does).
+// flop's clock, drawn as a triangle named ">", "count clock", and logic by
+// where it is written, "assign, line 12" (as hier.PinName does).
 function pinName(o, p) {
+  if (o.kind === "logic" && o.line) return `${o.name}, line ${o.line}`;
   if (o.kind === "flop" && p.name === ">") return o.name + " clock";
   return p.name ? o.name + "." + p.name : o.name;
 }
@@ -595,7 +596,7 @@ async function schInfo() {
   if (SC.cloud >= 0) {
     const frag = document.createDocumentFragment();
     if (o) frag.append(objectInfo(o));
-    else if (SC.net >= 0) frag.append(netInfo());
+    else if (SC.net >= 0) frag.append(await netInfo());
     else {
       frag.append(el("h1", "", d.cloudName));
       if (d.source) frag.append(kvTable([["at", `${d.source.file}:${d.cloudLine}`]]));
@@ -629,8 +630,27 @@ function objectInfo(o) {
   return frag;
 }
 
-function netInfo() {
+// netInfo describes the net highlighted: for a signal, what the server says
+// it is and which parts its drivers and loads use; otherwise (a flop's D
+// input, a net inside a cloud's gates) just its ends.
+async function netInfo() {
   const n = SC.data.nets[SC.net];
+  if (SC.cloud < 0) {
+    const info = await getJSON(`api/net/${SC.node}?net=${encodeURIComponent(n.name)}`);
+    if (info.rows.length) {
+      const table = el("table");
+      for (const r of info.rows) {
+        const tr = el("tr");
+        const k = el("td", "k", r.key);
+        k.style.paddingLeft = `${r.depth || 0}em`;
+        tr.append(k, el("td", "", r.value));
+        table.append(tr);
+      }
+      const frag = document.createDocumentFragment();
+      frag.append(el("h1", "", n.name), table);
+      return frag;
+    }
+  }
   const rows = [["kind", "net"]];
   n.drivers.forEach((e, i) => rows.push([i === 0 ? "driver" : "", endName(e)]));
   n.loads.forEach((e, i) => rows.push([i === 0 ? "loads" : "", endName(e)]));

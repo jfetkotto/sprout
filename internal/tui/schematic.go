@@ -942,12 +942,38 @@ func (m *Model) followPort(p *hier.SchPort) {
 	}
 }
 
-// netInfoLines describes the net highlighted: what drives it and where it
-// goes.
+type netKey struct {
+	node *hier.Node
+	net  string
+}
+
+// describeNet is a signal's description, or nil for a net that is not one: a
+// flop's D input, or anything inside a cloud's gates.
+func (m *Model) describeNet(name string) []hier.InfoRow {
+	if m.sch.cloud != nil {
+		return nil
+	}
+	k := netKey{m.sch.node, name}
+	rows, ok := m.netInfo[k]
+	if !ok {
+		rows, _ = m.sch.node.NetInfo(name)
+		if m.netInfo == nil {
+			m.netInfo = map[netKey][]hier.InfoRow{}
+		}
+		m.netInfo[k] = rows
+	}
+	return rows
+}
+
+// netInfoLines describes the net highlighted: what it is, what drives it and
+// where it goes.
 func (m *Model) netInfoLines(w int) []string {
 	n := m.drawing().Nets[m.sch.net]
 	kv := m.infoKV(w)
 	out := []string{m.st.title.Render(n.Name), ""}
+	if rows := m.describeNet(n.Name); rows != nil {
+		return append(out, m.infoRows(rows, w)...)
+	}
 	out = append(out, kv("kind", "net")...)
 	list := func(label string, ends []schematic.End) {
 		for i, e := range ends {

@@ -336,7 +336,7 @@ func TestClickWire(t *testing.T) {
 					t.Fatalf("click on hit's wire: net %d, sel %d", m.sch.net, m.sch.sel)
 				}
 				info := strings.Join(m.infoLines(60), "\n")
-				for _, want := range []string{"hit", "driver", "assign.hit", "loads", "port hit"} {
+				for _, want := range []string{"hit", "output port", "drivers", "assign, line 16", "loads", "port hit"} {
 					if !strings.Contains(info, want) {
 						t.Errorf("net info lacks %q:\n%s", want, info)
 					}
@@ -729,7 +729,7 @@ func TestTraceDriverAcrossHierarchy(t *testing.T) {
 	if m.sch.node.Path != "sch_top.u_buf" || selectedName(m) != "always_comb" || m.sch.pin != -1 {
 		t.Fatalf("gd on shown: %s %q pin %d", m.sch.node.Path, selectedName(m), m.sch.pin)
 	}
-	if !strings.Contains(m.msg, "shown is driven by always_comb.y in sch_top.u_buf") {
+	if !strings.Contains(m.msg, "shown is driven by always_comb, line 28 in sch_top.u_buf") {
 		t.Errorf("message %q", m.msg)
 	}
 	if m.current().Path != "sch_top.u_buf" {
@@ -790,5 +790,26 @@ func TestEnterDivesIntoCloud(t *testing.T) {
 	keys(m, "<enter>")
 	if m.sch.node.Path != "sch_top.u_buf" || selectedName(m) != "port a" {
 		t.Errorf("enter on u_buf.a: %s %q", m.sch.node.Path, selectedName(m))
+	}
+}
+
+func TestNetInfoBus(t *testing.T) {
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{filepath.Join("..", "hier", "testdata", "netinfo.sv")},
+		Tops:  []string{"ni_top"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New(design.Options{}, config.Default())
+	m.Update(tea.WindowSizeMsg{Width: 200, Height: 40})
+	m.Update(loadedMsg{res: res, tree: hier.Build(res.Design)})
+	keys(m, "gs")
+	m.showNet(m.drawing().NetNamed("req"))
+	info := ansi.Strip(strings.Join(m.infoLines(60), "\n"))
+	for _, want := range []string{"req_t", "13 bits", "made of", ".addr", "bits [12:5]", "drivers   3", "assign, line 77", "covers .addr"} {
+		if !strings.Contains(info, want) {
+			t.Errorf("net info lacks %q:\n%s", want, info)
+		}
 	}
 }

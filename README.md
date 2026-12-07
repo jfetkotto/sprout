@@ -195,11 +195,31 @@ it (or a pin to follow it), right-click to go back up, drag to pan, and scroll w
 sideways wheel) left and right.
 
 Click a wire to highlight its net; its name is written along it, wherever
-there is room on a straight stretch of wire, and the info pane lists what
-drives it and where it goes. A second click on a crossing picks the other
+there is room on a straight stretch of wire, and the info pane describes it
+(see below). A second click on a crossing picks the other
 wire. The status bar names what is selected after the module's path (a
 pin with its net, an instance with its module, or the highlighted net),
 shortening the path rather than the name when the window is narrow.
+
+For a highlighted signal the info pane gives its kind, type, width and where
+it is declared; what it is **made of** (array dimensions, struct and union
+fields with their bits, enum values, or an interface's signals, with the
+modport's directions); and its drivers and loads, each with the part it uses:
+
+```
+drivers   3
+  [0]     assign, line 60
+  [3:2]   assign, line 62 (written [HI:2])
+  .addr   assign, line 71 (bits [12:5])
+```
+
+Constant indexes are worked out, genvars and parameters included, and the
+note says how the source writes them when that differs. `[sel]` is an index
+that is not constant, `all` the whole signal and `?` a part that could not be
+found. For an interface, each user gives its modport, if any, and the signals
+it `reads` and `writes`.
+A flip-flop's `D` input and the nets inside a cloud's gates are not signals,
+so only their drivers and loads are listed. Up to 200 of each are shown.
 
 Click a pin's name, or a port, to highlight it and light its net; `gd` then
 goes to the net's driver and `]` and `[` step through its loads, each with

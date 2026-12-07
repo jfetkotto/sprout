@@ -64,6 +64,9 @@ type Model struct {
 	sch schState
 	// srcFiles caches source files read for the info pane, by path.
 	srcFiles map[string][]string
+	// netInfo keeps the descriptions of nets, which are worked out from the
+	// source and asked for on every frame.
+	netInfo map[netKey][]hier.InfoRow
 
 	// infoW is the info pane's width as the user set it; 0 sizes it from
 	// the terminal. dragging is true while the divider is held with the mouse.

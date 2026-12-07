@@ -1,5 +1,7 @@
 package hier
 
+import "fmt"
+
 // Tracing a net across the hierarchy. Within one node's schematic a net
 // runs from its drivers to its loads; at the node's edge it carries on, up
 // through a port to the instance's pin in the parent, or down through an
@@ -40,9 +42,13 @@ func (e End) Name() string {
 
 // PinName names pin p of cell c in a message: "u_alu.y", or for a flop's
 // clock, drawn as a triangle named ">", "count clock"; just the cell's
-// name for a pin with none, such as a gate's.
+// name for a pin with none, such as a gate's. Logic's pins are named after
+// the signals, which would give every assign to one the same name, so logic
+// is named by what it is and where: "assign, line 12".
 func PinName(c *Cell, p Pin) string {
 	switch {
+	case c.Kind == CellLogic && c.Line > 0:
+		return fmt.Sprintf("%s, line %d", c.Name, c.Line)
 	case p.Clock:
 		return c.Name + " clock"
 	case p.Name == "":

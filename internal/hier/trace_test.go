@@ -59,7 +59,7 @@ func TestLoads(t *testing.T) {
 		t.Error("incomplete")
 	}
 	// It stops at the generate blocks' pins rather than going in.
-	want := []string{"sch_top: held.D", "sch_top: always_ff logic.count", "sch_top: assign.count", "sch_top: g[0].count", "sch_top: g[1].count"}
+	want := []string{"sch_top: held.D", "sch_top: always_ff logic, line 12", "sch_top: assign, line 16", "sch_top: g[0].count", "sch_top: g[1].count"}
 	if !slices.Equal(names, want) {
 		t.Errorf("count reaches %v", names)
 	}

@@ -84,8 +84,8 @@ type Cell struct {
 	// R, then Q.
 	In, Out []Pin
 
-	// For logic: what it was built from, to draw its gates and show its
-	// source.
+	// What logic and flops were built from: logic's to draw its gates and
+	// show its source, and both to say which parts of a signal they use.
 	src      ast.Node
 	scope    *sema.Scope
 	implicit map[string]bool
@@ -490,7 +490,7 @@ func (b *schBuilder) clocked(a *ast.Always, ck clock) {
 	}
 	for _, r := range regs {
 		sym := b.scope.Lookup(r).Symbol
-		f := &Cell{Kind: CellFlop, Name: r, Bits: b.bits(sym), Line: line(a)}
+		f := &Cell{Kind: CellFlop, Name: r, Bits: b.bits(sym), Line: line(a), src: a, scope: b.scope}
 		if sym != nil {
 			f.Line = line(sym.Decl)
 			if b.inst != nil {

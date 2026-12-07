@@ -118,6 +118,14 @@ func newHandler(opts Options, loopbackOnly bool) http.Handler {
 		}
 		writeJSON(w, r, s)
 	})
+	mux.HandleFunc("GET /api/net/{index}", func(w http.ResponseWriter, r *http.Request) {
+		i, err := strconv.Atoi(r.PathValue("index"))
+		if err != nil || i < 0 || i >= len(t.All) {
+			http.Error(w, "no such node", http.StatusNotFound)
+			return
+		}
+		writeJSON(w, r, schs.net(t.All[i], r.URL.Query().Get("net")))
+	})
 	mux.HandleFunc("GET /api/trace/{index}", func(w http.ResponseWriter, r *http.Request) {
 		i, err := strconv.Atoi(r.PathValue("index"))
 		if err != nil || i < 0 || i >= len(t.All) {

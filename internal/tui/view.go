@@ -295,6 +295,31 @@ func (m *Model) infoKV(w int) func(k, v string) []string {
 	}
 }
 
+// infoRows lays out a description in the info pane's two columns, indenting
+// each label by its depth. A label too wide for its column has a line to
+// itself.
+func (m *Model) infoRows(rows []hier.InfoRow, w int) []string {
+	const labelW = 10
+	kv := m.infoKV(w)
+	var out []string
+	for _, r := range rows {
+		label := strings.Repeat("  ", r.Depth) + r.Key
+		if len([]rune(label)) < labelW {
+			if r.Value == "" {
+				out = append(out, m.st.label.Render(label))
+				continue
+			}
+			out = append(out, kv(label, r.Value)...)
+			continue
+		}
+		out = append(out, m.st.label.Render(label))
+		if r.Value != "" {
+			out = append(out, kv("", r.Value)...)
+		}
+	}
+	return out
+}
+
 // nodeInfoLines describes a node: where it is, its parameters and its
 // registers.
 func (m *Model) nodeInfoLines(n *hier.Node, w int) []string {

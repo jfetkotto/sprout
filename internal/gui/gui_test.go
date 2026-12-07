@@ -302,7 +302,7 @@ func TestTrace(t *testing.T) {
 		t.Fatalf("driver of shown: %+v", tr.Ends)
 	}
 	e := tr.Ends[0]
-	if opts.Tree.All[e.Node].Path != "sch_top.u_buf" || e.Pin != -1 || e.Net != "y" || e.Name != "always_comb.y" {
+	if opts.Tree.All[e.Node].Path != "sch_top.u_buf" || e.Pin != -1 || e.Net != "y" || e.Name != "always_comb, line 28" {
 		t.Errorf("driver of shown: %+v", e)
 	}
 	// The end finds its object in that node's schematic.
@@ -373,5 +373,24 @@ func TestBlackBoxes(t *testing.T) {
 	}
 	if strings.Count(s.SVG, `class="box inner"`) != 1 {
 		t.Errorf("want one doubled border, for the library cell")
+	}
+}
+
+func TestNetInfo(t *testing.T) {
+	h := newHandler(schOptions(t), true)
+	var n netInfoJSON
+	if code := get(t, h, "/api/net/0?net=count", &n); code != http.StatusOK {
+		t.Fatalf("status %d", code)
+	}
+	want := infoRowJSON{Key: "type", Value: "logic [7:0]"}
+	if !slices.Contains(n.Rows, want) {
+		t.Errorf("count: %+v", n.Rows)
+	}
+	// Not a signal: no rows, for the page to list the ends itself.
+	if code := get(t, h, "/api/net/0?net=nothing", &n); code != http.StatusOK || n.Rows == nil || len(n.Rows) != 0 {
+		t.Errorf("nothing: %d %+v", code, n.Rows)
+	}
+	if code := get(t, h, "/api/net/99?net=count", nil); code != http.StatusNotFound {
+		t.Errorf("no such node: status %d", code)
 	}
 }
