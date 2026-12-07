@@ -298,7 +298,7 @@ func (b *schBuilder) decl(d ast.Decl) {
 			c := &Cell{Kind: CellLogic, Name: name, Line: line(g), src: d, gate: g, scope: b.scope, implicit: b.implicit}
 			var o, in []string
 			for _, x := range outs {
-				o = addAll(o, b.signals(lvalueRoots(x)))
+				o = addAll(o, b.targets(x))
 				in = addAll(in, b.reads(x, true))
 			}
 			for _, x := range ins {
@@ -311,7 +311,7 @@ func (b *schBuilder) decl(d ast.Decl) {
 		var outs, ins []string
 		for i := range d.Assigns {
 			a := &d.Assigns[i]
-			outs = addAll(outs, b.signals(lvalueRoots(a.LHS)))
+			outs = addAll(outs, b.targets(a.LHS))
 			ins = addAll(ins, b.reads(a.LHS, true))
 			ins = addAll(ins, b.reads(a.RHS, false))
 		}
@@ -331,7 +331,7 @@ func (b *schBuilder) decl(d ast.Decl) {
 		ast.Inspect(d.Body, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.Assign:
-				for _, r := range lvalueRoots(n.LHS) {
+				for _, r := range b.lvalues(n.LHS) {
 					if !local[r] {
 						outs = addAll(outs, b.signals([]string{r}))
 					}
@@ -341,7 +341,7 @@ func (b *schBuilder) decl(d ast.Decl) {
 				return false
 			case *ast.Call:
 				for _, x := range b.callWrites(n) {
-					for _, r := range lvalueRoots(x) {
+					for _, r := range b.lvalues(x) {
 						if !local[r] {
 							outs = addAll(outs, b.signals([]string{r}))
 						}
@@ -482,7 +482,7 @@ func (b *schBuilder) clocked(a *ast.Always, ck clock) {
 	ast.Inspect(a.Body, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.Assign:
-			roots := lvalueRoots(n.LHS)
+			roots := b.lvalues(n.LHS)
 			for _, r := range roots {
 				if !skip(r) {
 					regs = addAll(regs, b.signals([]string{r}))
@@ -530,7 +530,7 @@ func (b *schBuilder) clocked(a *ast.Always, ck clock) {
 		}
 	}
 	for _, r := range regs {
-		sym := b.scope.Lookup(r).Symbol
+		sym := b.scope.Lookup(arrayName(r)).Symbol
 		f := &Cell{Kind: CellFlop, Name: r, Bits: b.bits(sym), Line: line(a)}
 		if sym != nil {
 			f.Line = line(sym.Decl)
@@ -548,9 +548,9 @@ func (b *schBuilder) clocked(a *ast.Always, ck clock) {
 		} else {
 			d.Nets = copies[r]
 		}
-		f.In = append(f.In, d, Pin{Name: ">", Nets: b.signals([]string{ck.name}), Text: b.partText(ck.x), Clock: true, Inverted: ck.edge == "negedge"})
+		f.In = append(f.In, d, Pin{Name: ">", Nets: b.eventNets(ck.name, ck.x), Text: b.partText(ck.x), Clock: true, Inverted: ck.edge == "negedge"})
 		if reset != "" {
-			f.In = append(f.In, Pin{Name: "R", Nets: b.signals([]string{reset}), Text: b.partText(resetX), Inverted: resetEdge == "negedge"})
+			f.In = append(f.In, Pin{Name: "R", Nets: b.eventNets(reset, resetX), Text: b.partText(resetX), Inverted: resetEdge == "negedge"})
 		}
 		f.Out = []Pin{{Name: "Q", Nets: []string{r}}}
 		b.cells = append(b.cells, f)
@@ -631,7 +631,7 @@ func (b *schBuilder) blockEdge(own *sema.Scope, cells []*Cell) (in, out []Pin) {
 		}
 	}
 	outside := func(name string) bool {
-		sym, ok := own.Own(name)
+		sym, ok := own.Own(arrayName(name))
 		return !ok || sym == nil
 	}
 	for _, s := range reads {
@@ -666,7 +666,7 @@ func (b *schBuilder) blockPorts(own *sema.Scope, cells []*Cell) []SchPort {
 			if p.Interface {
 				sp.Dir = InOut
 			}
-			if sym := b.scope.Lookup(p.Name).Symbol; sym != nil {
+			if sym := b.scope.Lookup(arrayName(p.Name)).Symbol; sym != nil {
 				sp.Bits, sp.Line = b.bits(sym), line(sym.Decl)
 			}
 			ports = append(ports, sp)
@@ -695,7 +695,7 @@ func (b *schBuilder) childCell(c *Node) *Cell {
 				p.Name = strconv.Itoa(i + 1)
 			}
 			if pb.Expr != nil {
-				p.Nets = addAll(b.reads(pb.Expr, false), b.signals(lvalueRoots(pb.Expr)))
+				p.Nets = addAll(b.reads(pb.Expr, false), b.targets(pb.Expr))
 			}
 			cell.In = append(cell.In, p)
 		}
@@ -719,7 +719,7 @@ func (b *schBuilder) childCell(c *Node) *Cell {
 			p.Interface = true
 		case pb.Expr != nil:
 			if pb.Direction == ast.DirOutput {
-				p.Nets = b.signals(lvalueRoots(pb.Expr))
+				p.Nets = b.targets(pb.Expr)
 			} else {
 				p.Nets = b.reads(pb.Expr, false)
 			}
@@ -761,6 +761,108 @@ func (b *schBuilder) interfaceNet(iface *elab.Node) string {
 	return iface.Name
 }
 
+// interfaceElem names a select of an element of an array of interfaces
+// declared here or around, bus[i] or grid[i][j], as the element's own net,
+// "bus[1]", evaluating the indexes (genvars included). It reports false for
+// anything else, including an index that is not constant, which could select
+// any element and so stays on the array's name.
+func (b *schBuilder) interfaceElem(x *ast.Index) (string, bool) {
+	if b.node == nil || b.inst == nil {
+		return "", false
+	}
+	var indexes []ast.Expr
+	var e ast.Expr = x
+	for ix, ok := x, true; ok; ix, ok = e.(*ast.Index) {
+		indexes = append(indexes, ix.Index)
+		e = ix.X
+	}
+	id, ok := e.(*ast.Ident)
+	if !ok {
+		return "", false
+	}
+	if sym := b.scope.Lookup(id.Name).Symbol; sym == nil || sym.Kind != sema.SymInstance {
+		return "", false
+	}
+	name := id.Name
+	for _, index := range slices.Backward(indexes) {
+		c, _ := b.inst.Eval(b.scope, index)
+		if c.Invalid() {
+			return "", false
+		}
+		v, ok := c.Int64()
+		if !ok {
+			return "", false
+		}
+		name += "[" + strconv.FormatInt(v, 10) + "]"
+	}
+	if b.ifaceElement(name) == nil {
+		return "", false
+	}
+	return name, true
+}
+
+// ifaceElement is the interface instance called name ("bus[1]") declared in
+// this node or a generate block around it, or nil.
+func (b *schBuilder) ifaceElement(name string) *elab.Node {
+	for n := b.node; n != nil; n = n.Parent {
+		for _, c := range n.Children {
+			if c.Name == name && c.Def != nil && c.Def.Kind.String() == "interface" {
+				return c
+			}
+		}
+		if n.Kind != elab.KindBlock {
+			break
+		}
+	}
+	return nil
+}
+
+// arrayName is a net's name without any element indexes: "bus" for "bus[1]".
+func arrayName(net string) string {
+	name, _, _ := strings.Cut(net, "[")
+	return name
+}
+
+// lvalues is lvalueRoots, but with a select of an element of an array of
+// interfaces (bus[i].ck) naming the element (bus[1]).
+func (b *schBuilder) lvalues(e ast.Expr) []string {
+	switch x := e.(type) {
+	case *ast.Index:
+		if name, ok := b.interfaceElem(x); ok {
+			return []string{name}
+		}
+		return b.lvalues(x.X)
+	case *ast.MemberSelect:
+		return b.lvalues(x.X)
+	case *ast.Paren:
+		return b.lvalues(x.X)
+	case *ast.RangeSelect:
+		return b.lvalues(x.X)
+	case *ast.WithRange:
+		return b.lvalues(x.X)
+	case *ast.Concat:
+		var out []string
+		for _, el := range x.Elems {
+			out = append(out, b.lvalues(el)...)
+		}
+		return out
+	}
+	return lvalueRoots(e)
+}
+
+// targets are the signals among those an expression writes.
+func (b *schBuilder) targets(e ast.Expr) []string {
+	return b.signals(b.lvalues(e))
+}
+
+// eventNets is the net of a clock or reset, called name by eventSignal.
+func (b *schBuilder) eventNets(name string, x ast.Expr) []string {
+	if t := b.targets(x); len(t) == 1 && arrayName(t[0]) == name {
+		return t
+	}
+	return b.signals([]string{name})
+}
+
 // signals keeps the names that are signals (variables, nets and ports) of
 // the node, dropping parameters, functions, types and the like.
 func (b *schBuilder) signals(names []string) []string {
@@ -774,6 +876,9 @@ func (b *schBuilder) signals(names []string) []string {
 }
 
 func (b *schBuilder) isSignal(name string) bool {
+	if arrayName(name) != name {
+		return b.ifaceElement(name) != nil // from interfaceElem
+	}
 	sym := b.scope.Lookup(name).Symbol
 	if sym == nil {
 		return b.implicit[name]
@@ -811,6 +916,15 @@ func (b *schBuilder) readsExcept(e ast.Expr, lhs bool, local map[string]bool) []
 			}
 			return
 		case *ast.Index:
+			if name, ok := b.interfaceElem(x); ok {
+				if !target {
+					names = append(names, name)
+				}
+				for ix := x; ix != nil; ix, _ = ix.X.(*ast.Index) {
+					walk(ix.Index, false)
+				}
+				return
+			}
 			walk(x.X, target)
 			walk(x.Index, false)
 			return
