@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/jfetkotto/sprout/internal/design"
+	"github.com/jfetkotto/svparse/v2/elab"
 )
 
 func load(t *testing.T) *Tree {
@@ -101,5 +102,11 @@ func TestMatcher(t *testing.T) {
 func TestBuildNil(t *testing.T) {
 	if tr := Build(nil); len(tr.All) != 0 {
 		t.Errorf("Build(nil) = %+v", tr)
+	}
+}
+
+func TestParamValueInvalid(t *testing.T) {
+	if got := paramValue(elab.Param{Valid: true}); got != "?" {
+		t.Errorf("zero value with Valid set = %q, want ?", got)
 	}
 }

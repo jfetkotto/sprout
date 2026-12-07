@@ -217,6 +217,10 @@ func paramValue(p elab.Param) string {
 	switch {
 	case !p.Valid:
 		return "?"
+	case !p.IsType && p.Value.Invalid():
+		// svparse gave up on the value without saying so; never show
+		// "<invalid>" as if it were one.
+		return "?"
 	case p.IsType:
 		if p.TypeValue == nil {
 			return "?"
