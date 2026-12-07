@@ -5,6 +5,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+
+	"github.com/jfetkotto/sprout/internal/hier"
 )
 
 // menuItem is one entry of a menu: the key that picks it, what it says, and
@@ -13,19 +15,38 @@ type menuItem struct {
 	key, what string
 	sub       string
 	run       func(*Model)
+	// current marks the setting in force.
+	current bool
 }
 
 // spaceMenu is the menu space opens, as in Helix: each key either does
 // something or opens a further menu.
 const spaceMenu = "space"
 
+// radixMenu chooses the radix of parameter values.
+const radixMenu = "radix"
+
 // menuItems lists the entries of a menu. Keep it in step with menuItems in
 // internal/gui/web/app.js, and with README.md.
 func (m *Model) menuItems(name string) []menuItem {
-	if name == spaceMenu {
+	switch name {
+	case spaceMenu:
 		return []menuItem{
+			{key: "r", what: "parameter radix", sub: radixMenu},
 			{key: "?", what: "keys", run: func(m *Model) { m.help, m.helpOffset = true, 0 }},
 		}
+	case radixMenu:
+		var items []menuItem
+		for _, r := range hier.Radixes {
+			items = append(items, menuItem{
+				key: r.String()[:1], what: r.String(), current: r == m.radix,
+				run: func(m *Model) {
+					m.radix = r
+					m.say("Parameter radix: "+r.String(), false)
+				},
+			})
+		}
+		return items
 	}
 	return nil
 }
@@ -53,7 +74,11 @@ func (m *Model) menuKey(k tea.KeyPressMsg) {
 func (m *Model) menuBox() string {
 	var lines []string
 	for _, it := range m.menuItems(m.menu) {
-		lines = append(lines, m.st.instance.Render(it.key)+"  "+it.what)
+		line := m.st.instance.Render(it.key) + "  " + it.what
+		if it.current {
+			line += " ✓"
+		}
+		lines = append(lines, line)
 	}
 	w := width(lines)
 	for i, l := range lines {

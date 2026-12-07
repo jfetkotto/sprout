@@ -79,8 +79,8 @@ func TestNode(t *testing.T) {
 	if !strings.HasSuffix(n.Instance, "top.sv:5") || !strings.HasSuffix(n.Defined, "leaf.sv:1") {
 		t.Errorf("locations = %q, %q", n.Instance, n.Defined)
 	}
-	if !slices.Equal(n.Params, []paramJSON{{"W", "4", true}}) ||
-		!slices.Equal(n.Localparams, []paramJSON{{"W2", "8", false}}) {
+	if !slices.Equal(n.Params, []paramJSON{{"W", [4]string{"32'h4", "4", "32'b100", "32'o4"}, true}}) ||
+		!slices.Equal(n.Localparams, []paramJSON{{"W2", [4]string{"32'h8", "8", "32'b1000", "32'o10"}, false}}) {
 		t.Errorf("params = %+v, localparams = %+v", n.Params, n.Localparams)
 	}
 	for _, bad := range []string{"/api/node/8", "/api/node/-1", "/api/node/x"} {

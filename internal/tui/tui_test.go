@@ -277,7 +277,7 @@ func TestView(t *testing.T) {
 	if len(lines) != 20 {
 		t.Errorf("view has %d lines, want 20", len(lines))
 	}
-	for _, want := range []string{"top", "u_leaf (leaf)", "parameters", "= 4", "localparams", "[1/3]"} {
+	for _, want := range []string{"top", "u_leaf (leaf)", "parameters", "= 32'h4", "localparams", "[1/3]"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("view lacks %q:\n%s", want, out)
 		}
@@ -643,6 +643,37 @@ func screen(m *Model) []string {
 	return strings.Split(ansi.Strip(m.View().Content), "\n")
 }
 
+func TestRadixMenu(t *testing.T) {
+	m := newModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 34})
+	keys(m, "jlj") // an instance with parameters
+	pane := func() string { return ansi.Strip(strings.Join(m.nodeInfoLines(m.current(), 40), "\n")) }
+	if !strings.Contains(pane(), "= 32'h4") {
+		t.Fatalf("%s: hex by default:\n%s", m.current().Path, pane())
+	}
+	keys(m, " r")
+	if m.menu != radixMenu {
+		t.Fatalf("space r: menu %q", m.menu)
+	}
+	all := strings.Join(screen(m), "\n")
+	for _, want := range []string{"h  hex ✓", "d  decimal", "b  binary", "o  octal"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("radix menu lacks %q:\n%s", want, all)
+		}
+	}
+	for key, want := range map[string]string{"d": "= 4", "b": "= 32'b100", "o": "= 32'o4", "h": "= 32'h4"} {
+		keys(m, " r"+"<esc>")
+		keys(m, " r"+key)
+		if m.menu != "" || !strings.Contains(strings.Join(screen(m), "\n"), want) {
+			t.Errorf("space r %s: menu %q, pane:\n%s", key, m.menu, pane())
+		}
+	}
+	keys(m, " rd rq") // an unlisted key leaves the radix alone
+	if m.radix != hier.Decimal {
+		t.Errorf("radix %v", m.radix)
+	}
+}
+
 func TestSpaceMenu(t *testing.T) {
 	m := newModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 34})
@@ -652,8 +683,8 @@ func TestSpaceMenu(t *testing.T) {
 	}
 	lines := screen(m)
 	// A small box without a title, in the bottom right corner.
-	if top, item, bottom := lines[29], lines[30], lines[31]; !strings.HasSuffix(top, "───╮") ||
-		!strings.Contains(item, "│ ?  keys │") || !strings.HasSuffix(bottom, "╯") || ansi.StringWidth(bottom) != 100 {
+	if top, item, bottom := lines[28], lines[30], lines[31]; !strings.HasSuffix(top, "───╮") ||
+		!strings.Contains(item, "│ ?  keys") || !strings.HasSuffix(bottom, "╯") || ansi.StringWidth(bottom) != 100 {
 		t.Errorf("menu:\n%s\n%s\n%s", top, item, bottom)
 	}
 	// Any key closes it, and one it does not list does nothing else.

@@ -45,6 +45,7 @@ const schematicHelp = [
     ["ctrl-w =", "reset the split"],
     ["gh gs", "hierarchy, schematic window"],
     ["space", "menu"],
+    ["space r", "parameter radix"],
     ["space ?", "this help"],
   ]],
 ];

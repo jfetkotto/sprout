@@ -47,9 +47,11 @@ type infoJSON struct {
 }
 
 type paramJSON struct {
-	Name       string `json:"name"`
-	Value      string `json:"value"`
-	Overridden bool   `json:"overridden,omitempty"`
+	Name string `json:"name"`
+	// Values is the value in each of hier.Radixes, so the page can change
+	// radix without asking again.
+	Values     [4]string `json:"values"`
+	Overridden bool      `json:"overridden,omitempty"`
 }
 
 type registerJSON struct {
@@ -237,7 +239,10 @@ func node(n *hier.Node) nodeJSON {
 		out.Defined = fmt.Sprintf("%s:%d", hier.RelPath(n.DefFile), n.DefLine)
 	}
 	for _, p := range n.Params {
-		j := paramJSON{Name: p.Name, Value: p.Value, Overridden: p.Overridden}
+		j := paramJSON{Name: p.Name, Overridden: p.Overridden}
+		for i, r := range hier.Radixes {
+			j.Values[i] = p.Show(r)
+		}
 		if p.Local {
 			out.Localparams = append(out.Localparams, j)
 		} else {

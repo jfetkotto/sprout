@@ -133,6 +133,7 @@ picks an entry, and any other key closes it. `space ?` lists these keys.
 | `esc` | clear search highlights and the message; in the prompt, cancel it. `n` and `N` still repeat the last search |
 | `gh` `gs` | go to the hierarchy, schematic window |
 | `space` | open the menu (`esc` closes it) |
+| `space r` | choose the radix of parameter values: `h` hex (the default), `d` decimal, `b` binary, `o` octal |
 | `space ?` | show these keys in a popup (`j` `k` scroll it; `space`, `esc` or `q` close it) |
 | `q`, `ctrl-c` | quit |
 
@@ -146,6 +147,9 @@ A bare `/` then `enter` repeats the last search.
 The right-hand pane, on terminals at least 80 columns wide, shows the node's
 path, module, where it is instantiated and defined, and its parameters.
 Parameters set by the instantiation are marked `*`.
+Their integers are all written in one radix, hex unless changed with `space r`:
+`32'ha`, `32'b1010` or `32'o12`, with the width and without padding, or `10` in
+decimal. The radix is not remembered between runs.
 
 It also lists the node's registers: the variables its own code assigns in a
 clocked process (`always_ff`, or `always @` with `posedge`, `negedge` or
