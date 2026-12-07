@@ -224,9 +224,9 @@ func (s *schematics) get(n *hier.Node, cloud int) *schematicJSON {
 			for _, p := range c.In {
 				switch {
 				case p.Clock:
-					add("clock", strings.Join(p.Nets, ", "))
+					add("clock", p.Shown())
 				case p.Name == "R":
-					add("reset", strings.Join(p.Nets, ", "))
+					add("reset", p.Shown())
 				case p.Name == "D":
 					add("D", strings.Join(p.Nets, ", "))
 				}

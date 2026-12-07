@@ -173,6 +173,10 @@ per clocked process that does more than copy a signal, named `always_ff
 logic`, for the logic inside it that computes its flip-flops' `D` inputs. Signals flow from left to right, and wires run between the columns;
 feedback through a register loops back along the bottom.
 
+A clock or reset that is a bit or member of a signal (`posedge ck[CPU]`,
+`posedge bus.ck`) is wired to that signal, and the info pane and register list
+give the part, with constant indexes evaluated: `ck[1]`, `bus.ck`.
+
 | Key | Action |
 |---|---|
 | `h` `j` `k` `l`, arrows | pan left, down, up, right (`10l` pans further) |
