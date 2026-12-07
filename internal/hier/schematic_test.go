@@ -539,3 +539,38 @@ func TestValuesAtDeclaration(t *testing.T) {
 		}
 	}
 }
+
+func TestGenerateRegionItems(t *testing.T) {
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{filepath.Join("testdata", "gen_region.sv")},
+		Tops:  []string{"gr_top"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := Build(res.Design)
+	top := tr.Roots[0]
+	s := top.Schematic()
+	assigns := 0
+	for _, c := range s.Cells {
+		if c.Kind == CellLogic && c.Name == "assign" {
+			assigns++
+		}
+	}
+	if assigns != 3 {
+		t.Errorf("assign cells = %d, want 3 (both, data_a[0], y)", assigns)
+	}
+	if cellNamed(s, CellFlop, "q") == nil {
+		t.Error("no flop for q")
+	}
+	for _, net := range []string{"data_a", "both", "y"} {
+		if e, ok := top.Driver(net); !ok || e.Cell == nil || e.Cell.Name != "assign" {
+			t.Errorf("%s has no assign driving it (found a driver: %v)", net, ok)
+		}
+	}
+	// From inside a block of the region, data_a is driven by the parent's assign.
+	blk := nodeAt(t, tr, "gr_top.la_Sync[0]")
+	if e, ok := blk.Driver("data_a"); !ok || e.Node != top || e.Cell == nil || e.Cell.Name != "assign" {
+		t.Errorf("data_a in la_Sync[0]: %v", ok)
+	}
+}

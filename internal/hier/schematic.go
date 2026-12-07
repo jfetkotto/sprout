@@ -250,6 +250,13 @@ func line(n ast.Node) int {
 // decl adds the cells of one declaration of the node's own body.
 func (b *schBuilder) decl(d ast.Decl) {
 	switch d := d.(type) {
+	case *ast.GenerateRegion:
+		// "generate ... endgenerate" only brackets module items and adds no
+		// scope (LRM 27.3), so what it holds belongs to this node. Generate
+		// constructs in it are ignored here: their blocks are child nodes.
+		for _, x := range d.Body {
+			b.decl(x)
+		}
 	case *ast.Variable:
 		// A net declared with a value, "wire w = a & b;", is a continuous
 		// assignment (LRM 6.10). A variable's is only its initial value.
