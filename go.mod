@@ -6,7 +6,7 @@ require (
 	charm.land/bubbletea/v2 v2.2.0
 	charm.land/lipgloss/v2 v2.1.1
 	github.com/charmbracelet/x/ansi v0.12.0
-	github.com/jfetkotto/svparse/v2 v2.0.0-alpha.20
+	github.com/jfetkotto/svparse/v2 v2.0.0-alpha.21
 	go.yaml.in/yaml/v3 v3.0.6
 )
 
