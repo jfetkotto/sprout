@@ -49,8 +49,11 @@ func (k Kind) String() string {
 
 // Param is a parameter with the value it ended up with.
 type Param struct {
-	Name  string
+	Name string
+	// Value is the value in the default radix; Show gives the others.
 	Value string
+	// value is the constant, for a value that has a radix, else nil.
+	value *sema.Const
 	// Overridden is true when the instantiation set the value.
 	Overridden bool
 	// Local is true for a localparam, or a parameter that cannot be
@@ -189,12 +192,12 @@ func Build(d *elab.Design, libFiles ...string) *Tree {
 			}
 		}
 		for _, p := range e.Params {
-			n.Params = append(n.Params, Param{
-				Name:       p.Name,
-				Value:      paramValue(p),
-				Overridden: p.Overridden,
-				Local:      p.Local,
-			})
+			param := Param{Name: p.Name, Value: paramValue(p), Overridden: p.Overridden, Local: p.Local}
+			if param.Value != "?" && !p.IsType {
+				c := p.Value
+				param.value = &c
+			}
+			n.Params = append(n.Params, param)
 		}
 		t.All = append(t.All, n)
 		n.Children = make([]*Node, 0, len(e.Children))
@@ -210,9 +213,8 @@ func Build(d *elab.Design, libFiles ...string) *Tree {
 	return t
 }
 
-// paramValue formats a parameter's value for people: signed integers (the
-// type of a plain "parameter int") in decimal, everything else as svparse
-// prints it, which keeps the width and base of a sized literal.
+// paramValue formats a parameter's value for people, integers in the default
+// radix.
 func paramValue(p elab.Param) string {
 	switch {
 	case !p.Valid:
@@ -226,12 +228,8 @@ func paramValue(p elab.Param) string {
 			return "?"
 		}
 		return p.TypeValue.String()
-	case p.Value.Kind == sema.ConstInt && p.Value.Int.Signed():
-		if v, ok := p.Value.Int.Int64(); ok {
-			return strconv.FormatInt(v, 10)
-		}
 	}
-	return p.Value.String()
+	return formatConst(p.Value, Hex)
 }
 
 // Matcher reports whether a node matches a search query.

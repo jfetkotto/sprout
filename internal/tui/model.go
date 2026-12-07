@@ -93,6 +93,9 @@ type Model struct {
 	msg      string
 	msgError bool
 
+	// radix is the base the info pane writes parameter values in.
+	radix hier.Radix
+
 	// menu is the name of the open menu, or empty.
 	menu string
 

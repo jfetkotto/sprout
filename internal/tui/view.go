@@ -357,7 +357,7 @@ func (m *Model) nodeInfoLines(n *hier.Node, w int) []string {
 			if p.Overridden {
 				mark = m.st.match.UnsetUnderline().Render("*")
 			}
-			out = append(out, fmt.Sprintf(" %s%-*s %s", mark, nameW, p.Name, m.st.param.Render("= "+p.Value)))
+			out = append(out, fmt.Sprintf(" %s%-*s %s", mark, nameW, p.Name, m.st.param.Render("= "+p.Show(m.radix))))
 		}
 	}
 	section("parameters", params)

@@ -63,13 +63,20 @@ func TestBuild(t *testing.T) {
 		t.Errorf("leaf location = %s:%d defined %s:%d", leaf.File, leaf.Line, leaf.DefFile, leaf.DefLine)
 	}
 	wantParams := []Param{
-		{Name: "W", Value: "4", Overridden: true},
-		{Name: "W2", Value: "8", Local: true},
+		{Name: "W", Value: "32'h4", Overridden: true},
+		{Name: "W2", Value: "32'h8", Local: true},
 	}
-	if !slices.Equal(leaf.Params, wantParams) {
+	got := slices.Clone(leaf.Params)
+	for i := range got {
+		if d := got[i].Show(Decimal); d != []string{"4", "8"}[i] {
+			t.Errorf("%s in decimal = %s", got[i].Name, d)
+		}
+		got[i].value = nil
+	}
+	if !slices.Equal(got, wantParams) {
 		t.Errorf("params = %+v, want %+v", leaf.Params, wantParams)
 	}
-	if p := top.Children[3].Params[0]; p.Value != "1" || p.Overridden {
+	if p := top.Children[3].Params[0]; p.Value != "32'h1" || p.Overridden {
 		t.Errorf("u_fast W = %+v, want the default 1", p)
 	}
 }

@@ -36,6 +36,7 @@ const helpSections = [
     ["ctrl-w =", "reset the split"],
     ["gh gs", "hierarchy, schematic window"],
     ["space", "menu"],
+    ["space r", "parameter radix"],
     ["space ?", "this help"],
   ]],
 ];
@@ -45,10 +46,26 @@ const helpSections = [
 // goes on to (sub) or what it does (run).
 function menuItems(name) {
   if (name === "space") {
-    return [{ key: "?", what: "keys", run: () => { S.help = true; } }];
+    return [
+      { key: "r", what: "parameter radix", sub: "radix" },
+      { key: "?", what: "keys", run: () => { S.help = true; } },
+    ];
+  }
+  if (name === "radix") {
+    return radixes.map((r, i) => ({
+      key: r[0], what: r, current: S.radix === i,
+      run: () => {
+        S.radix = i;
+        say("Parameter radix: " + r);
+      },
+    }));
   }
   return [];
 }
+
+// radixes are the bases parameter values can be written in, in the order of a
+// parameter's values from the server.
+const radixes = ["hex", "decimal", "binary", "octal"];
 
 // windows are the browser's windows, each switched to by g and its key.
 const windows = [
@@ -99,6 +116,7 @@ const S = {
   msgError: false,
   help: false,
   menu: "", // the name of the open menu
+  radix: 0, // of parameter values, an index into radixes
   errors: 0,
   warnings: 0,
   unresolved: 0,
@@ -619,6 +637,7 @@ function renderTree() {
 }
 
 let shownInfo = "";
+let shownRadix = 0;
 
 // renderInfo fills the info pane: the node selected in the hierarchy, or
 // what is selected in the schematic.
@@ -627,12 +646,17 @@ async function renderInfo() {
   const key = S.win === "schematic"
     ? `s/${SC.node}/${SC.cloud}/${SC.sel}/${SC.net}`
     : "h/" + current();
-  if (key === shownInfo) return;
+  const radix = S.radix;
+  if (key === shownInfo && radix === shownRadix) return;
+  // A change of radix alone keeps the place in the pane.
+  const at = key === shownInfo ? $("info").scrollTop : 0;
   shownInfo = key;
+  shownRadix = radix;
   const content = S.win === "schematic" ? await schInfo() : await nodeInfo(current());
-  if (shownInfo !== key) return; // the selection moved on while it loaded
+  // The selection, or the radix, moved on while it loaded.
+  if (shownInfo !== key || shownRadix !== radix) return;
   $("info").replaceChildren(content || "");
-  $("info").scrollTop = 0;
+  $("info").scrollTop = at;
 }
 
 // nodeInfo describes node i.
@@ -677,7 +701,7 @@ function infoContent(n) {
     for (const p of ps) {
       const line = el("div");
       line.append(" ", el("span", "star", p.overridden ? "*" : " "), p.name.padEnd(w) + " ",
-        el("span", "param", "= " + p.value));
+        el("span", "param", "= " + p.values[S.radix]));
       s.append(line);
     }
     frag.append(s);
@@ -809,7 +833,7 @@ function renderMenu() {
   if (!S.menu) return;
   $("menu-box").replaceChildren(...menuItems(S.menu).map((i) => {
     const line = el("div");
-    line.append(el("span", "key", i.key), "  " + i.what);
+    line.append(el("span", "key", i.key), "  " + i.what + (i.current ? " ✓" : ""));
     return line;
   }));
 }
