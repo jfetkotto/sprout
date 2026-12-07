@@ -110,6 +110,7 @@ const S = {
   input: "",
   searchDir: 1,
   query: "",
+  literal: false, // the query is a name, not a pattern
   matches: null, // node indexes, in preorder; null after esc
   isMatch: null, // Uint8Array
   msg: "",
@@ -308,11 +309,17 @@ function say(s, isErr) {
 
 // Search.
 
-async function setQuery(q) {
+// searchURL asks for the query; a literal one is a name, as * and # search
+// for, and not a pattern.
+const searchURL = () => "api/search?q=" + encodeURIComponent(S.query) + (S.literal ? "&literal=1" : "");
+
+async function setQuery(q, literal = S.literal) {
   if (S.matches) for (const i of S.matches) S.isMatch[i] = 0;
   S.query = q;
-  S.matches = await getJSON("api/search?q=" + encodeURIComponent(q));
+  S.literal = literal;
+  S.matches = await getJSON(searchURL());
   for (const i of S.matches) S.isMatch[i] = 1;
+  await schFind();
 }
 
 function clearHighlights() {
@@ -358,7 +365,7 @@ async function searchWord(dir) {
   const cur = current();
   if (cur < 0) return;
   S.searchDir = dir;
-  await setQuery(T.module[cur] || T.name[cur]);
+  await setQuery(T.module[cur] || T.name[cur], true);
   await repeatSearch(dir, 1);
 }
 
@@ -399,7 +406,8 @@ function searchKey(e, k) {
       S.searching = false;
       const q = S.input || S.query; // a bare "/" repeats the last search
       if (!q) return;
-      return setQuery(q).then(() => {
+      // A bare "/" repeats the last search as it was.
+      return setQuery(q, S.input ? false : S.literal).then(() => {
         if (S.win === "schematic") return schRepeatSearch(S.searchDir, 1);
         return repeatSearch(S.searchDir, 1);
       });

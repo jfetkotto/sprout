@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"slices"
 	"sort"
@@ -43,10 +44,10 @@ type schState struct {
 	// matches are the objects the search query matches in the drawing
 	// shown, found again when either changes; hideMatches is esc turning
 	// their highlight off.
-	matches     []int
+	matches     []schematic.Match
 	matchSet    map[int]bool
 	matchD      *schematic.Drawing
-	matchQ      string
+	matchQ      hier.Query
 	hideMatches bool
 	// labels are netLabels', kept for the drawing and net they are of.
 	labels   map[int]rune
@@ -1092,57 +1093,46 @@ func isWordStart(r rune) bool {
 	return r == '_' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'
 }
 
-// schMatches returns what the search query matches in the drawing shown:
-// instances and blocks by name, module or path (a query with a dot), other
-// objects by name, then nets by name. An object is its index, and net k is
-// len(Objects)+k, so the matches are in drawing order, objects first.
-// Nets the gates of logic made up, whose names start with "·", are left
-// out.
-func (m *Model) schMatches() []int {
+// schMatches returns what the search query matches in the drawing shown, and
+// only there: see schematic.Search. s.matchSet holds the objects it found or
+// found a pin of.
+func (m *Model) schMatches() []schematic.Match {
 	d := m.drawing()
 	s := &m.sch
-	if d == s.matchD && m.query == s.matchQ {
+	q := hier.Query{Text: m.query, Literal: m.literal}
+	if d == s.matchD && q == s.matchQ {
 		return s.matches
 	}
-	s.matchD, s.matchQ, s.matches, s.matchSet = d, m.query, nil, map[int]bool{}
-	if d == nil || m.query == "" {
+	s.matchD, s.matchQ, s.matches, s.matchSet = d, q, nil, map[int]bool{}
+	if d == nil || s.node == nil {
 		return nil
 	}
-	match := hier.TextMatcher(m.query)
-	byPath := strings.Contains(m.query, ".")
-	for i, o := range d.Objects {
-		var ok bool
-		switch {
-		case o.Port != nil:
-			ok = !byPath && match(o.Port.Name)
-		case o.Cell.Node != nil && byPath:
-			ok = match(o.Cell.Node.Path)
-		case o.Cell.Kind == hier.CellInstance:
-			ok = match(o.Cell.Name) || match(o.Cell.Label)
-		default:
-			ok = !byPath && match(o.Cell.Name)
-		}
-		if ok {
-			s.matches = append(s.matches, i)
-			s.matchSet[i] = true
-		}
-	}
-	for k, n := range d.Nets {
-		if !strings.HasPrefix(n.Name, "·") && match(n.Name) {
-			s.matches = append(s.matches, len(d.Objects)+k)
+	s.matches = schematic.Search(d.Objects, d.Nets, s.node.Path, q)
+	for _, f := range s.matches {
+		if f.Obj >= 0 {
+			s.matchSet[f.Obj] = true
 		}
 	}
 	return s.matches
 }
 
-// schAt is where the search goes on from: the selected object, the
-// highlighted net, or -1, numbered as schMatches numbers them.
+// place is where a match falls in the order a search steps through.
+func place(d *schematic.Drawing, obj, pin, net int) int {
+	inputs := 0
+	if obj >= 0 && d.Objects[obj].Cell != nil {
+		inputs = len(d.Objects[obj].Cell.In)
+	}
+	return schematic.Place(len(d.Objects), obj, pin, inputs, net)
+}
+
+// schAt is where the search goes on from: the place of the selected object or
+// pin, or of the highlighted net, or -1.
 func (m *Model) schAt() int {
 	switch {
 	case m.sch.sel >= 0:
-		return m.sch.sel
+		return place(m.drawing(), m.sch.sel, m.sch.pin, -1)
 	case m.sch.net >= 0:
-		return len(m.drawing().Objects) + m.sch.net
+		return place(m.drawing(), -1, 0, m.sch.net)
 	}
 	return -1
 }
@@ -1161,31 +1151,37 @@ func (m *Model) schRepeatSearch(dir, n int) {
 		return
 	}
 	d := m.drawing()
-	at, wrapped := m.schAt(), false
+	places := make([]int, len(ms))
+	for i, f := range ms {
+		places[i] = place(d, f.Obj, f.Pin, f.Net)
+	}
+	at, wrapped, i := m.schAt(), false, 0
 	for range n {
-		var i int
 		if dir > 0 {
-			i = sort.SearchInts(ms, at+1)
-			if i == len(ms) {
+			i = sort.SearchInts(places, at+1)
+			if i == len(places) {
 				i, wrapped = 0, true
 			}
 		} else {
 			if at < 0 {
-				at = len(d.Objects) + len(d.Nets)
+				at = math.MaxInt
 			}
-			i = sort.SearchInts(ms, at) - 1
+			i = sort.SearchInts(places, at) - 1
 			if i < 0 {
-				i, wrapped = len(ms)-1, true
+				i, wrapped = len(places)-1, true
 			}
 		}
-		at = ms[i]
+		at = places[i]
 	}
-	if at < len(d.Objects) {
-		m.selectObject(at)
-	} else {
-		m.showNet(at - len(d.Objects))
+	switch f := ms[i]; {
+	case f.Obj < 0:
+		m.showNet(f.Net)
+	case f.Pin != 0:
+		m.highlightPin(f.Obj, f.Pin)
+	default:
+		m.selectObject(f.Obj)
 	}
-	k := sort.SearchInts(ms, at) + 1
+	k := i + 1
 	prefix := map[bool]string{true: "/", false: "?"}[dir > 0]
 	switch {
 	case wrapped && dir > 0:
@@ -1216,7 +1212,7 @@ func (m *Model) schSearchWord(dir int) {
 		q = o.Cell.Name
 	}
 	m.searchDir = dir
-	m.setQuery(q)
+	m.setWord(q)
 	m.schRepeatSearch(dir, 1)
 }
 

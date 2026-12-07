@@ -792,3 +792,71 @@ func TestEnterDivesIntoCloud(t *testing.T) {
 		t.Errorf("enter on u_buf.a: %s %q", m.sch.node.Path, selectedName(m))
 	}
 }
+
+// A search in the schematic finds things by full path, and only what the
+// drawing shows.
+func TestSchematicSearchScope(t *testing.T) {
+	m := schModel(t, 200, 40)
+	search := func(q string) {
+		keys(m, "<esc>/"+q+"<enter>")
+	}
+	net := func() string {
+		if m.sch.sel >= 0 || m.sch.net < 0 {
+			return ""
+		}
+		return m.drawing().Nets[m.sch.net].Name
+	}
+	search("sch_top.held")
+	if o := m.selectedObject(); o == nil && net() != "held" || o != nil && o.Cell.Name != "held" {
+		t.Errorf("/sch_top.held: on %q, net %q (%s)", selectedName(m), net(), m.msg)
+	}
+	// A pin, by its instance's path.
+	search("u_buf.a")
+	if selectedName(m) != "u_buf" || m.sch.pin == 0 || cellPin(m.selectedObject().Cell, m.sch.pin).Name != "a" {
+		t.Errorf("/u_buf.a: on %q pin %d (%s)", selectedName(m), m.sch.pin, m.msg)
+	}
+	// The instance's own path does not also stop at each of its pins.
+	search("sch_top.u_buf")
+	if ms := m.schMatches(); len(ms) != 1 || ms[0].Pin != 0 {
+		t.Errorf("/sch_top.u_buf matched %v", ms)
+	}
+	// A pattern.
+	search("^(hit|shown)$")
+	if ms := m.schMatches(); len(ms) != 4 { // two ports and their nets
+		t.Errorf("pattern matched %v", ms)
+	}
+	// Nothing below the drawing, or above it.
+	search("sch_top.u_buf.a_missing")
+	if len(m.schMatches()) != 0 || !m.msgError {
+		t.Errorf("matched %v", m.schMatches())
+	}
+	search("sch_top.u_buf")
+	keys(m, "<enter>")
+	if m.sch.node.Path != "sch_top.u_buf" {
+		t.Fatalf("in %s", m.sch.node.Path)
+	}
+	for _, q := range []string{"held", "sch_top.held", "u_buf.u_buf"} {
+		search(q)
+		if len(m.schMatches()) != 0 {
+			t.Errorf("/%s inside u_buf matched %v", q, m.schMatches())
+		}
+	}
+	search("sch_top.u_buf.y")
+	if len(m.schMatches()) == 0 {
+		t.Errorf("/sch_top.u_buf.y found nothing: %s", m.msg)
+	}
+}
+
+// * searches for the name as it stands, not as a pattern.
+func TestSearchWordIsLiteral(t *testing.T) {
+	m := schModel(t, 200, 40)
+	selectNamed(t, m, "u_buf")
+	keys(m, "*")
+	if !m.literal {
+		t.Error("* searched with a pattern")
+	}
+	keys(m, "/u_<enter>")
+	if m.literal {
+		t.Error("a typed search stayed literal")
+	}
+}

@@ -375,3 +375,30 @@ func TestBlackBoxes(t *testing.T) {
 		t.Errorf("want one doubled border, for the library cell")
 	}
 }
+
+func TestSearchPatternAndDrawing(t *testing.T) {
+	h := newHandler(options(t), true)
+	var nodes []int
+	get(t, h, "/api/search?q=%5Eu_f.*t%24", &nodes) // ^u_f.*t$
+	if len(nodes) != 1 {
+		t.Errorf("pattern found %v", nodes)
+	}
+	get(t, h, "/api/search?q=%5Eu_f.*t%24&literal=1", &nodes)
+	if len(nodes) != 0 {
+		t.Errorf("literal found %v", nodes)
+	}
+	var found []matchJSON
+	get(t, h, "/api/search?q=u_fast&node=0&cloud=-1", &found)
+	if len(found) != 1 || found[0].Obj < 0 || found[0].Net != -1 {
+		t.Errorf("drawing search found %+v", found)
+	}
+	get(t, h, "/api/search?q=u_fast&node=1&cloud=-1", &found)
+	if len(found) != 0 {
+		t.Errorf("another drawing found %+v", found)
+	}
+	for _, bad := range []string{"/api/search?q=a&node=999", "/api/search?q=a&node=0&cloud=999"} {
+		if code := get(t, h, bad, nil); code != http.StatusNotFound {
+			t.Errorf("%s: status %d", bad, code)
+		}
+	}
+}

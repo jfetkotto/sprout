@@ -87,6 +87,7 @@ type Model struct {
 	input     string
 	searchDir int // +1 for "/", -1 for "?"
 	query     string
+	literal   bool  // the query is a name (* and #), not a pattern
 	matches   []int // node indexes, in preorder
 	isMatch   []bool
 

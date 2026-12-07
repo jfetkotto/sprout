@@ -123,7 +123,7 @@ picks an entry, and any other key closes it. `space ?` lists these keys.
 | `zO` | open everything below the node |
 | `zR` `zM` | open all, close all |
 | `zz` `zt` `zb` | scroll the node to the middle, top, bottom |
-| `/` `?` | search forward, backward |
+| `/` `?` | search forward, backward, with text or a regular expression |
 | `n` `N` | next, previous match (wraps at either end) |
 | `*` `#` | search for the module under the cursor: its other instances |
 | `i` | show or hide the info pane on the right |
@@ -140,7 +140,11 @@ picks an entry, and any other key closes it. `space ?` lists these keys.
 A search looks through the whole tree, not only the open part, and opens
 whatever it needs to show a match. It matches instance names and module
 names; a query with a `.` matches full hierarchical paths instead
-(`/g_core[1].u_alu`). As in vim it is case-insensitive unless the query has a
+(`/g_core[1].u_alu`). The query is text or a regular expression (Go syntax):
+a name matches if it holds the query as written or the expression matches it,
+so `^u_.*alu$` works and `g[0]` still finds `g[0]`. A dot repeated, as in
+`.*`, does not make the query a path. `*` and `#` search for the name as it
+stands. As in vim it is case-insensitive unless the query has a
 capital letter. In the prompt, `ctrl-u` clears it and `ctrl-w` deletes a word.
 A bare `/` then `enter` repeats the last search.
 
@@ -205,7 +209,7 @@ give the part, with constant indexes evaluated: `ck[1]`, `bus.ck`.
 | `gd` | go to what drives the highlighted net, across module edges |
 | `[` `]` | go to the highlighted net's previous, next load, wrapping round, including those in the parent where it leaves through an output port |
 | `esc` | clear the selection, the highlighted net and the search highlight |
-| `/` `?` | search the drawing forward, backward |
+| `/` `?` | search the drawing shown, and only it, forward, backward: ports, instances, registers and nets by name or full path, and pins by path (`u_alu.clk`) |
 | `n` `N` | next, previous match |
 | `*` `#` | search for the selected instance's module, or the selected object's name |
 

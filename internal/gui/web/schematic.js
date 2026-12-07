@@ -108,6 +108,7 @@ async function showSchematic(node, cloud = -1) {
   SC.netEls = [];
   for (const g of SC.svg.querySelectorAll(".net")) SC.netEls[Number(g.dataset.net)] = g;
   clampView();
+  await schFind(); // to highlight the last search's matches
 }
 
 const selObj = () => (SC.data && SC.sel >= 0 ? SC.data.objects[SC.sel] : null);
@@ -450,33 +451,37 @@ async function followPort(o) {
 // Nets the gates of logic made up, whose names start with "·", are left
 // out.
 
-function schMatches() {
-  const d = SC.data;
-  if (!d || !S.query) return [];
-  const key = SC.node + "/" + SC.cloud + "/" + S.query;
-  if (SC.matches && SC.matchKey === key) return SC.matches;
-  const q = S.query, fold = q.toLowerCase() === q, byPath = q.includes(".");
-  const match = (s) => !!s && (fold ? s.toLowerCase() : s).includes(q);
-  SC.matches = [];
-  d.objects.forEach((o, i) => {
-    let ok;
-    if (byPath) ok = o.node >= 0 && match(pathOf(o.node));
-    else if (o.kind === "instance") ok = match(o.name) || match(o.label);
-    else ok = match(o.name);
-    if (ok) SC.matches.push(i);
-  });
-  d.nets.forEach((n, k) => {
-    if (!n.name.startsWith("·") && match(n.name)) SC.matches.push(d.objects.length + k);
-  });
+// schFind asks the server what the query matches in the drawing shown, and
+// only there.
+async function schFind() {
+  const { node, cloud, data } = SC;
+  if (!data || !S.query) return;
+  const key = `${node}/${cloud}/${S.literal}/${S.query}`;
+  if (SC.matchKey === key) return;
+  const found = await getJSON(`${searchURL()}&node=${node}&cloud=${cloud}`);
+  SC.matches = found;
   SC.matchKey = key;
-  return SC.matches;
 }
 
-// schAt is where the search goes on from: the selected object, the
-// highlighted net, or -1, numbered as schMatches numbers them.
+// schMatches is what schFind found, if that is still for this drawing and
+// query.
+function schMatches() {
+  return SC.matchKey === `${SC.node}/${SC.cloud}/${S.literal}/${S.query}` ? SC.matches : [];
+}
+
+// place orders what a search can stop at, as schematic.Place does: each
+// object followed by its inputs and outputs, then the nets.
+function place(obj, pin, net) {
+  const d = SC.data, stride = 1 << 16;
+  if (obj < 0) return d.objects.length * stride + net;
+  return obj * stride + (pin < 0 ? d.objects[obj].in.length - pin : pin);
+}
+
+// schAt is where the search goes on from: the place of the selected object
+// or pin, or of the highlighted net, or -1.
 function schAt() {
-  if (SC.sel >= 0) return SC.sel;
-  if (SC.net >= 0) return SC.data.objects.length + SC.net;
+  if (SC.sel >= 0) return place(SC.sel, SC.pin, -1);
+  if (SC.net >= 0) return place(-1, 0, SC.net);
   return -1;
 }
 
@@ -485,23 +490,24 @@ function schRepeatSearch(dir, n) {
   SC.hideMatches = false;
   const m = schMatches();
   if (m.length === 0) return say("Pattern not found in this schematic: " + S.query, true);
-  const d = SC.data;
-  let at = schAt(), wrapped = false;
+  const places = m.map((f) => place(f.obj, f.pin, f.net));
+  let at = schAt(), wrapped = false, i = 0;
   for (let k = 0; k < n; k++) {
-    let i;
     if (dir > 0) {
-      i = searchIndex(m, at + 1);
-      if (i === m.length) [i, wrapped] = [0, true];
+      i = searchIndex(places, at + 1);
+      if (i === places.length) [i, wrapped] = [0, true];
     } else {
-      if (at < 0) at = d.objects.length + d.nets.length;
-      i = searchIndex(m, at) - 1;
-      if (i < 0) [i, wrapped] = [m.length - 1, true];
+      if (at < 0) at = Number.MAX_SAFE_INTEGER;
+      i = searchIndex(places, at) - 1;
+      if (i < 0) [i, wrapped] = [places.length - 1, true];
     }
-    at = m[i];
+    at = places[i];
   }
-  if (at < d.objects.length) selectObject(at);
-  else showNet(at - d.objects.length);
-  const pos = `(${searchIndex(m, at) + 1} of ${m.length})`;
+  const f = m[i];
+  if (f.obj < 0) showNet(f.net);
+  else if (f.pin !== 0) highlightPin(f.obj, f.pin);
+  else selectObject(f.obj);
+  const pos = `(${i + 1} of ${m.length})`;
   if (wrapped && dir > 0) say("search hit BOTTOM, continuing at TOP " + pos, true);
   else if (wrapped) say("search hit TOP, continuing at BOTTOM " + pos, true);
   else say(`${dir > 0 ? "/" : "?"}${S.query} ${pos}`, false);
@@ -517,7 +523,7 @@ async function schSearchWord(dir) {
   else if (SC.net >= 0) q = SC.data.nets[SC.net].name;
   else return say("Select something to search for first", true);
   S.searchDir = dir;
-  await setQuery(q);
+  await setQuery(q, true);
   schRepeatSearch(dir, 1);
 }
 
@@ -550,7 +556,7 @@ function renderSch() {
     if (lit) labelNet(lit, SC.data.nets[SC.net].name);
     SC.labelled = lit;
   }
-  if (!SC.hideMatches) for (const i of schMatches()) SC.objEls[i]?.classList.add("match");
+  if (!SC.hideMatches) for (const f of schMatches()) SC.objEls[f.obj]?.classList.add("match");
 }
 
 function schStatusLeft() {

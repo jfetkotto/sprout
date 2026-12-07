@@ -89,13 +89,15 @@ type sourceJSON struct {
 // from several requests at once, so one lock covers it all; a drawing is
 // kept, as laying out a large module takes a while.
 type schematics struct {
-	mu    sync.Mutex
-	done  map[[2]int]*schematicJSON
-	files map[string][]string
+	mu   sync.Mutex
+	done map[[2]int]*schematicJSON
+	// drawings are the layouts behind done, which searches look through.
+	drawings map[[2]int]*schematic.Diagram
+	files    map[string][]string
 }
 
 func newSchematics() *schematics {
-	return &schematics{done: map[[2]int]*schematicJSON{}, files: map[string][]string{}}
+	return &schematics{done: map[[2]int]*schematicJSON{}, drawings: map[[2]int]*schematic.Diagram{}, files: map[string][]string{}}
 }
 
 // get returns node n's schematic, or with cloud >= 0 the gates of that
@@ -119,6 +121,7 @@ func (s *schematics) get(n *hier.Node, cloud int) *schematicJSON {
 		sch = c.Logic()
 	}
 	d := schematic.LayoutSVG(sch)
+	s.drawings[key] = d
 	out.SVG, out.Width, out.Height, out.Margin = d.SVG, d.W, d.H, schematic.Margin
 	cellOf := map[*hier.Cell]int{}
 	if cloud < 0 {
@@ -249,6 +252,29 @@ func (s *schematics) get(n *hier.Node, cloud int) *schematicJSON {
 	}
 	s.done[key] = out
 	return out
+}
+
+// matchJSON is a schematic.Match.
+type matchJSON struct {
+	Obj int `json:"obj"`
+	Pin int `json:"pin"`
+	Net int `json:"net"`
+}
+
+// search finds a query in the drawing of node n, or of the gates of one of
+// its clouds, as get shows it; false if there is no such cloud.
+func (s *schematics) search(n *hier.Node, cloud int, q hier.Query) ([]matchJSON, bool) {
+	if s.get(n, cloud) == nil {
+		return nil, false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d := s.drawings[[2]int{n.Index, cloud}]
+	out := []matchJSON{}
+	for _, f := range schematic.Search(d.Objects, d.Nets, n.Path, q) {
+		out = append(out, matchJSON(f))
+	}
+	return out, true
 }
 
 // source is a logic cell's source, or nil if its file cannot be read.

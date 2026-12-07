@@ -138,10 +138,35 @@ func newHandler(opts Options, loopbackOnly bool) http.Handler {
 		}
 		writeJSON(w, r, schs.trace(t.All[i], q.Get("net"), loads))
 	})
+	// A search looks through the tree, or with node (and cloud), only the
+	// drawing of that node's schematic.
 	mux.HandleFunc("GET /api/search", func(w http.ResponseWriter, r *http.Request) {
-		found := t.Find(hier.NewMatcher(r.URL.Query().Get("q")))
-		if found == nil {
-			found = []int{}
+		v := r.URL.Query()
+		q := hier.Query{Text: v.Get("q"), Literal: v.Get("literal") == "1"}
+		if !v.Has("node") {
+			found := t.Find(q.NodeMatcher())
+			if found == nil {
+				found = []int{}
+			}
+			writeJSON(w, r, found)
+			return
+		}
+		i, err := strconv.Atoi(v.Get("node"))
+		if err != nil || i < 0 || i >= len(t.All) {
+			http.Error(w, "no such node", http.StatusNotFound)
+			return
+		}
+		cloud := -1
+		if c := v.Get("cloud"); c != "" {
+			if cloud, err = strconv.Atoi(c); err != nil {
+				http.Error(w, "bad cloud", http.StatusBadRequest)
+				return
+			}
+		}
+		found, ok := schs.search(t.All[i], cloud, q)
+		if !ok {
+			http.Error(w, "no such logic", http.StatusNotFound)
+			return
 		}
 		writeJSON(w, r, found)
 	})
