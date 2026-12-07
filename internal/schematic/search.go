@@ -34,8 +34,11 @@ func Place(objects, obj, pin, inputs, net int) int {
 // a query that names a place, by full path too. Only such a query finds the
 // pins of instances, or a plain name would stop at every pin it is wired to.
 // Nets the gates of logic made up, whose names start with "·", are left out.
+//
+// Only what is of a kind the query wants is found. A + filter for pins finds
+// them by name alone too, and any + filter leaves out the cells of no kind.
 func Search(objects []Object, nets []Net, path string, q hier.Query) []Match {
-	if q.Text == "" {
+	if q.Empty() {
 		return nil
 	}
 	match, byPath := q.Matcher(), q.IsPath()
@@ -45,7 +48,8 @@ func Search(objects []Object, nets []Net, path string, q hier.Query) []Match {
 	var out []Match
 	for i, o := range objects {
 		var ok bool
-		switch {
+		switch kind, has := kindOf(o); {
+		case has && !q.Wants(kind) || !has && q.Only:
 		case o.Port != nil:
 			ok = named(o.Port.Name)
 		case o.Cell.Node != nil && byPath:
@@ -58,15 +62,24 @@ func Search(objects []Object, nets []Net, path string, q hier.Query) []Match {
 		if ok {
 			out = append(out, Match{Obj: i, Net: -1})
 		}
-		if !byPath || o.Port != nil || o.Cell.Kind != hier.CellInstance || o.Cell.Node == nil {
+		bare := q.Only && !byPath
+		if o.Port != nil || o.Cell.Kind != hier.CellInstance || !q.Wants(hier.ItemPin) ||
+			!bare && (!byPath || o.Cell.Node == nil) {
 			continue
 		}
-		// A pin counts when the query reaches into its name, not merely
-		// because its instance matches.
-		at := o.Cell.Node.Path
+		// By path, a pin counts when the query reaches into its name, not
+		// merely because its instance matches.
 		pin := func(number int, name string) {
-			full := at + "." + name
-			if name != "" && match(full) && !match(at) {
+			var found bool
+			switch {
+			case name == "":
+			case bare:
+				found = match(name)
+			default:
+				at := o.Cell.Node.Path
+				found = match(at+"."+name) && !match(at)
+			}
+			if found {
 				out = append(out, Match{Obj: i, Pin: number, Net: -1})
 			}
 		}
@@ -78,9 +91,25 @@ func Search(objects []Object, nets []Net, path string, q hier.Query) []Match {
 		}
 	}
 	for k, n := range nets {
-		if !strings.HasPrefix(n.Name, "·") && named(n.Name) {
+		if q.Wants(hier.ItemNet) && !strings.HasPrefix(n.Name, "·") && named(n.Name) {
 			out = append(out, Match{Obj: -1, Net: k})
 		}
 	}
 	return out
+}
+
+// kindOf is what sort of item an object of a drawing is; false for cells that
+// are none, such as unnamed logic, gates and constants.
+func kindOf(o Object) (hier.ItemKind, bool) {
+	switch {
+	case o.Port != nil:
+		return hier.ItemPort, true
+	case o.Cell.Node != nil:
+		return o.Cell.Node.ItemKind(), true
+	case o.Cell.Kind == hier.CellInstance:
+		return hier.ItemInstance, true
+	case o.Cell.Kind == hier.CellFlop:
+		return hier.ItemRegister, true
+	}
+	return 0, false
 }

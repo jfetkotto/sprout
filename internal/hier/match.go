@@ -56,15 +56,28 @@ func foldsCase(query string) bool {
 	return true
 }
 
-// Query is a search: its text, and whether that is a name to be found as it
-// stands rather than a pattern.
+// Query is a search: its text, whether that is a name to be found as it stands
+// rather than a pattern, and the kinds of thing it is after (see ParseQuery).
 type Query struct {
 	Text    string
 	Literal bool
+	// Without is the kinds left out; Only says a + filter named those wanted,
+	// which leaves out whatever has no kind, such as unnamed logic.
+	Without Kinds
+	Only    bool
+	// Filtered says a filter was typed, so that no text means everything of
+	// the kinds wanted rather than nothing.
+	Filtered bool
 }
+
+// Empty reports whether the query searches for nothing at all.
+func (q Query) Empty() bool { return q.Text == "" && !q.Filtered }
 
 // Matcher matches a piece of text.
 func (q Query) Matcher() func(string) bool {
+	if q.Text == "" && q.Filtered {
+		return func(string) bool { return true }
+	}
 	if q.Literal {
 		return LiteralMatcher(q.Text)
 	}

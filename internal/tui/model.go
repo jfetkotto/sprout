@@ -102,6 +102,9 @@ type Model struct {
 	picker *picker
 	index  *hier.Index
 
+	// exclude is what the settings leave out of searches.
+	exclude hier.Kinds
+
 	// menu is the name of the open menu, or empty.
 	menu string
 
@@ -122,6 +125,7 @@ func New(opts design.Options, cfg config.Config) *Model {
 		infoW:     cfg.Layout.InfoWidth,
 		whimsical: cfg.Loading.WhimsicalLoading,
 		hideInfo:  !cfg.Layout.ShowInfo,
+		exclude:   cfg.Search.Excluded(),
 	}
 }
 

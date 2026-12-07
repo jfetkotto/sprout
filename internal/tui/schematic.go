@@ -1099,7 +1099,10 @@ func isWordStart(r rune) bool {
 func (m *Model) schMatches() []schematic.Match {
 	d := m.drawing()
 	s := &m.sch
-	q := hier.Query{Text: m.query, Literal: m.literal}
+	q, bad := m.parsed()
+	if bad != "" {
+		q = hier.Query{} // matches nothing
+	}
 	if d == s.matchD && q == s.matchQ {
 		return s.matches
 	}
@@ -1147,6 +1150,10 @@ func (m *Model) schRepeatSearch(dir, n int) {
 	m.sch.hideMatches = false
 	ms := m.schMatches()
 	if len(ms) == 0 {
+		if _, bad := m.parsed(); bad != "" {
+			m.say(bad, true)
+			return
+		}
 		m.say("Pattern not found in this schematic: "+m.query, true)
 		return
 	}

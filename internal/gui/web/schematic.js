@@ -29,6 +29,7 @@ const schematicHelp = [
   ["Search", [
     ["/ ?", "search forward, backward"],
     ["n N", "next, previous match"],
+    ["+net -pin", "only, or without, a kind"],
     ["* #", "search for the selected module"],
   ]],
   ["Mouse", [
@@ -459,7 +460,8 @@ async function schFind() {
   const key = `${node}/${cloud}/${S.literal}/${S.query}`;
   if (SC.matchKey === key) return;
   const found = await getJSON(`${searchURL()}&node=${node}&cloud=${cloud}`);
-  SC.matches = found;
+  SC.matches = found.matches;
+  SC.problem = found.problem || "";
   SC.matchKey = key;
 }
 
@@ -489,7 +491,7 @@ function schRepeatSearch(dir, n) {
   if (!S.query) return say("No previous search", true);
   SC.hideMatches = false;
   const m = schMatches();
-  if (m.length === 0) return say("Pattern not found in this schematic: " + S.query, true);
+  if (m.length === 0) return say(SC.problem || "Pattern not found in this schematic: " + S.query, true);
   const places = m.map((f) => place(f.obj, f.pin, f.net));
   let at = schAt(), wrapped = false, i = 0;
   for (let k = 0; k < n; k++) {

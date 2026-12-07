@@ -241,12 +241,15 @@ func NewMatcher(query string) Matcher { return Query{Text: query}.NodeMatcher() 
 
 // NodeMatcher matches nodes with the query; see NewMatcher.
 func (q Query) NodeMatcher() Matcher {
-	if q.Text == "" {
+	if q.Empty() {
 		return func(*Node) bool { return false }
 	}
 	byPath := q.IsPath()
 	match := q.Matcher()
 	return func(n *Node) bool {
+		if !q.Wants(n.ItemKind()) {
+			return false
+		}
 		if byPath {
 			return match(n.Path)
 		}

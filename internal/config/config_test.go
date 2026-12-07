@@ -22,7 +22,7 @@ func write(t *testing.T, body string) string {
 func TestMissingFile(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "none.yaml")
 	cfg, err := Load(p, false)
-	if err != nil || cfg != Default() {
+	if err != nil || !reflect.DeepEqual(cfg, Default()) {
 		t.Errorf("optional missing file: %+v, %v", cfg, err)
 	}
 	if _, err := Load(p, true); err == nil {
@@ -37,14 +37,14 @@ func TestPartialOverride(t *testing.T) {
 	}
 	want := Default()
 	want.Theme.Match, want.Theme.Guide = "#ff0000", "240"
-	if cfg != want {
+	if !reflect.DeepEqual(cfg, want) {
 		t.Errorf("got %+v, want %+v", cfg.Theme, want.Theme)
 	}
 }
 
 func TestEmptyFile(t *testing.T) {
 	cfg, err := Load(write(t, ""), true)
-	if err != nil || cfg != Default() {
+	if err != nil || !reflect.DeepEqual(cfg, Default()) {
 		t.Errorf("empty file: %+v, %v", cfg, err)
 	}
 }
@@ -194,5 +194,26 @@ func TestHexColour(t *testing.T) {
 		if got := HexColour(s); got != want {
 			t.Errorf("HexColour(%q) = %q, want %q", s, got, want)
 		}
+	}
+}
+
+func TestSearchExclude(t *testing.T) {
+	if got := Default().Search.Excluded(); got != 0 {
+		t.Errorf("the defaults exclude %v", got)
+	}
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	write := func(s string) {
+		if err := os.WriteFile(path, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("search:\n  exclude: [pin, net]\n")
+	cfg, err := Load(path, true)
+	if err != nil || cfg.Search.Excluded() == 0 {
+		t.Errorf("exclude: %v, %v", cfg.Search, err)
+	}
+	write("search:\n  exclude: [pins]\n")
+	if _, err := Load(path, true); err == nil || !strings.Contains(err.Error(), "search.exclude") {
+		t.Errorf("unknown kind: %v", err)
 	}
 }

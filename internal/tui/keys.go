@@ -401,10 +401,22 @@ func (m *Model) setQuery(q string) {
 		m.isMatch[i] = false
 	}
 	m.query = q
-	m.matches = m.tree.Find(hier.Query{Text: q, Literal: m.literal}.NodeMatcher())
+	m.matches = nil
+	if parsed, bad := m.parsed(); bad == "" {
+		m.matches = m.tree.Find(parsed.NodeMatcher())
+	}
 	for _, i := range m.matches {
 		m.isMatch[i] = true
 	}
+}
+
+// parsed is the last search with its filters read; bad says why one could not
+// be. A name searched for by * or # has none, and looks at every kind.
+func (m *Model) parsed() (q hier.Query, bad string) {
+	if m.literal {
+		return hier.Query{Text: m.query, Literal: true}, ""
+	}
+	return hier.ParseQuery(m.query, m.exclude)
 }
 
 // setWord searches for a name as it stands, as * and # do.
@@ -433,7 +445,14 @@ func (m *Model) repeatSearch(dir, n int) {
 		m.setQuery(m.query) // highlights were cleared with esc
 	}
 	if len(m.matches) == 0 {
-		m.say("Pattern not found: "+m.query, true)
+		switch q, bad := m.parsed(); {
+		case bad != "":
+			m.say(bad, true)
+		case !q.WantsNodes():
+			m.say("Not found: "+hier.NoNodes, true)
+		default:
+			m.say("Pattern not found: "+m.query, true)
+		}
 		return
 	}
 	at := m.current().Index

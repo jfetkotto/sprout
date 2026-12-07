@@ -110,6 +110,7 @@ function renderPicker() {
   if (!P) return;
   const f = P.found;
   let count = f ? `${f.total}/${f.of}` : "";
+  if (f && f.note) count = `${f.note}  ${count}`;
   if (f && f.indexed < f.nodes) count += `  indexing ${Math.floor((f.indexed * 100) / f.nodes)}%`;
   $("picker-query").textContent = "> " + P.query + "█";
   $("picker-count").textContent = count;

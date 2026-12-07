@@ -24,7 +24,7 @@ const helpSections = [
     ["zz zt zb", "row to middle, top, bottom"],
   ]],
   ["Search", [
-    ["/ ?", "search forward, backward"],
+    ["/ ?", "search (+net -pin filter)"],
     ["n N", "next, previous match"],
     ["* #", "same module, fwd, back"],
     ["esc", "clear highlights"],
@@ -319,7 +319,9 @@ async function setQuery(q, literal = S.literal) {
   if (S.matches) for (const i of S.matches) S.isMatch[i] = 0;
   S.query = q;
   S.literal = literal;
-  S.matches = await getJSON(searchURL());
+  const found = await getJSON(searchURL());
+  S.matches = found.matches;
+  S.problem = found.problem || "";
   for (const i of S.matches) S.isMatch[i] = 1;
   await schFind();
 }
@@ -344,7 +346,7 @@ async function repeatSearch(dir, n) {
   if (!S.query) return say("No previous search", true);
   if (!S.matches) await setQuery(S.query);
   const m = S.matches;
-  if (m.length === 0) return say("Pattern not found: " + S.query, true);
+  if (m.length === 0) return say(S.problem || "Pattern not found: " + S.query, true);
   let at = current(), wrapped = false;
   for (let k = 0; k < n; k++) {
     let i;
