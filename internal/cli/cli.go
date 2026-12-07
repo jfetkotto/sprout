@@ -32,6 +32,9 @@ Flags:
                        (repeatable; "-y dir" in a file list)
   --top module         elaborate this module as a root (repeatable); by
                        default every module nothing instantiates
+  --max-steps n        constant-evaluation step budget of one parameter
+                       (default: svparse's, ten million); raise it for a
+                       design with heavy constant functions
   -I dir               add an include directory (repeatable)
   -D name[=value]      define a macro (repeatable)
   --config file        settings file (default: ~/.config/sprout/config.yaml)
@@ -83,6 +86,7 @@ func parse(name string, args []string, stderr io.Writer, gui bool) (*Settings, e
 	fs.Var(&incs, "I", "")
 	fs.Var(&defs, "D", "")
 	cfgPath := fs.String("config", "", "")
+	maxSteps := fs.Int("max-steps", 0, "")
 	var addr string
 	var noOpen bool
 	if gui {
@@ -101,10 +105,14 @@ func parse(name string, args []string, stderr io.Writer, gui bool) (*Settings, e
 			IncludeDirs: incs,
 			Defines:     defs,
 			Tops:        tops,
+			MaxSteps:    *maxSteps,
 		},
 		ConfigPath: *cfgPath,
 		Addr:       addr,
 		NoOpen:     noOpen,
+	}
+	if *maxSteps < 0 {
+		return nil, errors.New("--max-steps must not be negative")
 	}
 	if len(lists) == 0 && fs.NArg() == 0 {
 		return nil, errors.New("no design given: use -f <filelist> or name source files")

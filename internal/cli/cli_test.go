@@ -54,3 +54,16 @@ func TestParseLibraries(t *testing.T) {
 		t.Error("-y: want an unknown-flag error")
 	}
 }
+
+func TestParseMaxSteps(t *testing.T) {
+	s, err := Parse([]string{"-f", "a.f", "--max-steps", "50000000"}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Design.MaxSteps != 50000000 {
+		t.Errorf("MaxSteps = %d", s.Design.MaxSteps)
+	}
+	if _, err := Parse([]string{"-f", "a.f", "--max-steps", "-1"}, io.Discard); err == nil {
+		t.Error("a negative budget was accepted")
+	}
+}

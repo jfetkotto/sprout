@@ -37,6 +37,9 @@ type Options struct {
 	// Tops names the modules to elaborate; empty means every module nothing
 	// instantiates.
 	Tops []string
+	// MaxSteps is the constant-evaluation step budget of one parameter,
+	// override or generate condition. Zero means svparse's default.
+	MaxSteps int
 }
 
 // Result is a loaded, elaborated design.
@@ -214,7 +217,7 @@ func Load(ctx context.Context, opts Options) (*Result, error) {
 	if len(tops) == 0 && len(libFiles) > 0 {
 		tops = designTops(comp, files)
 	}
-	design, ds := elab.Elaborate(ctx, comp, elab.Options{Tops: tops, KeepUnresolved: true})
+	design, ds := elab.Elaborate(ctx, comp, elab.Options{Tops: tops, KeepUnresolved: true, MaxSteps: opts.MaxSteps})
 	set.AddAll(ds)
 	if err := ctx.Err(); err != nil {
 		return nil, err
