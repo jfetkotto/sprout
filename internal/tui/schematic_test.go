@@ -242,7 +242,7 @@ func TestSchematicDoubleClick(t *testing.T) {
 
 func TestSchematicHelp(t *testing.T) {
 	m := schModel(t, 120, 40)
-	keys(m, " ")
+	keys(m, " ?")
 	all := strings.Join(screen(m), "\n")
 	if !strings.Contains(all, "pan left") || strings.Contains(all, "open, close, toggle") {
 		t.Errorf("schematic help:\n%s", all)

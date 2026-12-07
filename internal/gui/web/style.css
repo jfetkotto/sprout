@@ -65,8 +65,18 @@ body {
 #windows .tab.current { background: var(--selected-bg); color: var(--selected-fg); font-weight: bold; }
 #tree[hidden], #sch[hidden] { display: none; }
 
-#help { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
-#help[hidden] { display: none; }
+/* The menu and the key list sit in the bottom right corner, above the status
+   and window bars, where Helix shows its menus. */
+#help, #menu {
+  position: fixed; inset: 0 0 calc(2 * var(--row)) 0; padding: 0 1ch 0.5em;
+  display: flex; align-items: flex-end; justify-content: flex-end;
+}
+#help[hidden], #menu[hidden] { display: none; }
+#menu-box {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+  padding: 0.5em 2ch; white-space: pre;
+}
+#menu-box .key { color: var(--instance); }
 #help-box {
   background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
   padding: 0.5em 2ch; position: relative;
