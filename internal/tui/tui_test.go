@@ -643,12 +643,44 @@ func screen(m *Model) []string {
 	return strings.Split(ansi.Strip(m.View().Content), "\n")
 }
 
-func TestHelpPopup(t *testing.T) {
+func TestSpaceMenu(t *testing.T) {
 	m := newModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 34})
 	keys(m, " ")
-	if !m.help {
-		t.Fatal("space should open the help")
+	if m.menu != spaceMenu || m.help {
+		t.Fatalf("space: menu %q, help %v", m.menu, m.help)
+	}
+	lines := screen(m)
+	// A small box without a title, in the bottom right corner.
+	if top, item, bottom := lines[29], lines[30], lines[31]; !strings.HasSuffix(top, "───╮") ||
+		!strings.Contains(item, "│ ?  keys │") || !strings.HasSuffix(bottom, "╯") || ansi.StringWidth(bottom) != 100 {
+		t.Errorf("menu:\n%s\n%s\n%s", top, item, bottom)
+	}
+	// Any key closes it, and one it does not list does nothing else.
+	keys(m, "<esc>")
+	for _, k := range []string{"j", "q", "<esc>", " "} {
+		keys(m, " ")
+		if cmd := keys(m, k); isQuit(cmd) || m.menu != "" || m.help {
+			t.Errorf("%q: menu %q, help %v, quit %v", k, m.menu, m.help, isQuit(cmd))
+		}
+		at(t, m, "top")
+	}
+	keys(m, " ")
+	m.Update(tea.MouseClickMsg{X: 5, Y: 2, Button: tea.MouseLeft})
+	if m.menu != "" || len(m.rows) != 5 {
+		t.Errorf("a click should only close the menu: menu %q, rows %d", m.menu, len(m.rows))
+	}
+	// A count typed before it is dropped.
+	keys(m, "3 <esc>j")
+	at(t, m, m.rows[1].Path)
+}
+
+func TestHelpPopup(t *testing.T) {
+	m := newModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 34})
+	keys(m, " ?")
+	if !m.help || m.menu != "" {
+		t.Fatal("space ? should open the help")
 	}
 	lines := screen(m)
 	if len(lines) != 34 {
@@ -685,7 +717,7 @@ func TestHelpPopup(t *testing.T) {
 
 func TestHelpKeys(t *testing.T) {
 	m := newModel(t)
-	keys(m, " jj") // keys go to the popup, not the tree
+	keys(m, " ?jj") // keys go to the popup, not the tree
 	at(t, m, "top")
 	if !m.help {
 		t.Fatal("j closed the help")
@@ -693,15 +725,15 @@ func TestHelpKeys(t *testing.T) {
 	if isQuit(keys(m, "q")) || m.help {
 		t.Error("q should close the help, not quit")
 	}
-	keys(m, " <esc>")
+	keys(m, " ?<esc>")
 	if m.help {
 		t.Error("esc should close the help")
 	}
-	keys(m, "  ")
+	keys(m, " ? ")
 	if m.help {
 		t.Error("space should close the help")
 	}
-	keys(m, " ")
+	keys(m, " ?")
 	m.Update(tea.MouseClickMsg{X: 5, Y: 2, Button: tea.MouseLeft})
 	if m.help || len(m.rows) != 5 {
 		t.Errorf("a click should only close the help: help %v, rows %d", m.help, len(m.rows))
@@ -712,7 +744,7 @@ func TestHelpLayouts(t *testing.T) {
 	m := newModel(t)
 	// Too short for one column, wide enough for two: no scrolling.
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
-	keys(m, " ")
+	keys(m, " ?")
 	all := strings.Join(screen(m), "\n")
 	if strings.Contains(all, "scroll ─") || !strings.Contains(all, "quit") || !strings.Contains(all, "down, up") {
 		t.Errorf("two-column help:\n%s", all)

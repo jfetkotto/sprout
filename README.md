@@ -106,8 +106,8 @@ cells, give their models with `--lib` or `--lib-dir`.
 
 ## Keys
 
-Press `space` for a popup listing these keys, in the bottom right corner as
-Helix shows its key hints.
+Press `space` for a menu in the bottom right corner, as in Helix: the next key
+picks an entry, and any other key closes it. `space ?` lists these keys.
 
 | Key | Action |
 |---|---|
@@ -132,7 +132,8 @@ Helix shows its key hints.
 | `ctrl-w =` | put the divider back where it started |
 | `esc` | clear search highlights and the message; in the prompt, cancel it. `n` and `N` still repeat the last search |
 | `gh` `gs` | go to the hierarchy, schematic window |
-| `space` | show these keys in a popup (`j` `k` scroll it; `space`, `esc` or `q` close it) |
+| `space` | open the menu (`esc` closes it) |
+| `space ?` | show these keys in a popup (`j` `k` scroll it; `space`, `esc` or `q` close it) |
 | `q`, `ctrl-c` | quit |
 
 A search looks through the whole tree, not only the open part, and opens

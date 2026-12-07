@@ -35,9 +35,20 @@ const helpSections = [
     ["ctrl-w > <", "widen, narrow the tree"],
     ["ctrl-w =", "reset the split"],
     ["gh gs", "hierarchy, schematic window"],
-    ["space", "this help"],
+    ["space", "menu"],
+    ["space ?", "this help"],
   ]],
 ];
+
+// menuItems lists the entries of each menu, as menuItems in
+// internal/tui/menu.go does: the key, what it says, and either the menu it
+// goes on to (sub) or what it does (run).
+function menuItems(name) {
+  if (name === "space") {
+    return [{ key: "?", what: "keys", run: () => { S.help = true; } }];
+  }
+  return [];
+}
 
 // windows are the browser's windows, each switched to by g and its key.
 const windows = [
@@ -47,7 +58,7 @@ const windows = [
 
 // helpHint is shown at the right of the status bar, for anyone who does
 // not know the keys.
-const helpHint = "Press <space> for help";
+const helpHint = "Press <space> ? for help";
 
 const maxCount = 99999;
 const minPane = 20; // characters
@@ -87,6 +98,7 @@ const S = {
   msg: "",
   msgError: false,
   help: false,
+  menu: "", // the name of the open menu
   errors: 0,
   warnings: 0,
   unresolved: 0,
@@ -391,6 +403,16 @@ function searchKey(e, k) {
   if (e.key.length === 1 && !e.ctrlKey) S.input += e.key;
 }
 
+// menuKey handles a key while a menu is open. Any key closes the menu, and
+// one it lists then acts.
+function menuKey(k) {
+  const item = menuItems(S.menu).find((i) => i.key === k);
+  S.menu = "";
+  if (!item) return;
+  if (item.run) return item.run();
+  S.menu = item.sub;
+}
+
 // key handles one key in the browser; it returns a promise for a search.
 function key(e, k) {
   if (S.searching) return searchKey(e, k);
@@ -402,6 +424,7 @@ function key(e, k) {
     }
     return;
   }
+  if (S.menu) return menuKey(k);
   if (S.pending) {
     const p = S.pending, n = S.pendingCount;
     S.pending = "";
@@ -459,7 +482,7 @@ function key(e, k) {
     }
     case "home": moveTo(0); break;
     case "end": moveTo(S.rows.length - 1); break;
-    case "space": S.help = true; break;
+    case "space": S.menu = "space"; break;
     case "J": scrollInfo(n); break;
     case "K": scrollInfo(-n); break;
     case "i":
@@ -781,6 +804,16 @@ function renderHelp() {
   }
 }
 
+function renderMenu() {
+  $("menu").hidden = !S.menu;
+  if (!S.menu) return;
+  $("menu-box").replaceChildren(...menuItems(S.menu).map((i) => {
+    const line = el("div");
+    line.append(el("span", "key", i.key), "  " + i.what);
+    return line;
+  }));
+}
+
 function render() {
   if (!T) return;
   if (S.win === "schematic") renderSch();
@@ -788,6 +821,7 @@ function render() {
   renderStatus();
   renderWindows();
   renderHelp();
+  renderMenu();
   renderInfo().catch((e) => say(e.message, true));
 }
 
@@ -812,7 +846,7 @@ document.addEventListener("paste", (e) => {
 
 $("tree").addEventListener("click", (e) => {
   const row = e.target.closest(".row");
-  if (!row || S.help) return;
+  if (!row || S.help || S.menu) return;
   const r = Number(row.dataset.row);
   moveTo(r);
   setExpanded(S.rows[S.cursor], !S.expanded[S.rows[S.cursor]]); // a leaf: no-op
@@ -828,10 +862,15 @@ $("tree").addEventListener("wheel", (e) => {
 
 $("windows").addEventListener("click", (e) => {
   const tab = e.target.closest(".tab");
-  if (!tab || S.help) return;
+  if (!tab || S.help || S.menu) return;
   const r = setWindow(tab.dataset.win);
   render();
   if (r && r.then) r.then(render, (err) => { say(err.message, true); render(); });
+});
+
+$("menu").addEventListener("click", () => {
+  S.menu = "";
+  render();
 });
 
 $("help").addEventListener("click", (e) => {

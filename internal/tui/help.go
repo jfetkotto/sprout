@@ -44,7 +44,8 @@ var helpSections = []helpSection{
 		{"ctrl-w > <", "widen, narrow the tree"},
 		{"ctrl-w =", "reset the split"},
 		{"gh gs", "hierarchy, schematic window"},
-		{"space", "this help"},
+		{"space", "menu"},
+		{"space ?", "this help"},
 		{"q", "quit"},
 	}},
 }
@@ -79,7 +80,8 @@ var schematicHelp = []helpSection{
 		{"ctrl-w > <", "widen, narrow the drawing"},
 		{"ctrl-w =", "reset the split"},
 		{"gh gs", "hierarchy, schematic window"},
-		{"space", "this help"},
+		{"space", "menu"},
+		{"space ?", "this help"},
 		{"q", "quit"},
 	}},
 }
@@ -204,10 +206,9 @@ func titleLine(line, title string, st lipgloss.Style) string {
 	return ansi.Cut(line, 0, 2) + st.Render(title) + ansi.Cut(line, 2+tw, w)
 }
 
-// overlayHelp draws the help popup over the browser in its bottom right
-// corner, just above the status line, where Helix shows its key hints.
-func (m *Model) overlayHelp(base string) string {
-	box := m.helpBox()
+// overlay draws a popup over the browser in its bottom right corner, just
+// above the status line, where Helix shows its menus.
+func (m *Model) overlay(base, box string) string {
 	x := max(m.width-lipgloss.Width(box), 0)
 	y := max(m.treeHeight()-lipgloss.Height(box), 0)
 	return lipgloss.NewCompositor(

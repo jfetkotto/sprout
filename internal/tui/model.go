@@ -93,6 +93,9 @@ type Model struct {
 	msg      string
 	msgError bool
 
+	// menu is the name of the open menu, or empty.
+	menu string
+
 	// help is set while the key binding popup is open; helpOffset scrolls
 	// it when it is taller than the screen.
 	help       bool

@@ -21,7 +21,9 @@ func (m *Model) View() tea.View {
 	case m.loading:
 		v = tea.NewView(m.loadingView())
 	case m.help && m.width > 0:
-		v = tea.NewView(m.overlayHelp(m.browserView()))
+		v = tea.NewView(m.overlay(m.browserView(), m.helpBox()))
+	case m.menu != "" && m.width > 0:
+		v = tea.NewView(m.overlay(m.browserView(), m.menuBox()))
 	default:
 		v = tea.NewView(m.browserView())
 	}
@@ -392,7 +394,7 @@ func wrap(s string, w int) []string {
 
 // helpHint is shown at the right of the status line, for anyone who does
 // not know the keys.
-const helpHint = "Press <space> for help"
+const helpHint = "Press <space> ? for help"
 
 func (m *Model) statusLine() string {
 	st := m.st.status

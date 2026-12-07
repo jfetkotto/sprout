@@ -23,6 +23,10 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		m.helpKey(s)
 		return nil
 	}
+	if m.menu != "" {
+		m.menuKey(k)
+		return nil
+	}
 
 	if m.pending != "" {
 		p, n := m.pending, m.pendingCount
@@ -103,7 +107,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	case "end":
 		m.moveTo(len(m.rows) - 1)
 	case "space":
-		m.help, m.helpOffset = true, 0
+		m.menu = spaceMenu
 	case "J":
 		m.scrollInfo(n)
 	case "K":
@@ -203,6 +207,12 @@ func (m *Model) chord(c string, n int) {
 func (m *Model) mouse(msg tea.Msg) {
 	treeW, infoW := m.panes()
 	h := m.treeHeight()
+	if m.menu != "" {
+		if _, ok := msg.(tea.MouseClickMsg); ok {
+			m.menu = ""
+		}
+		return
+	}
 	if m.help {
 		// The popup covers the browser: a click closes it, and the wheel
 		// scrolls it.
