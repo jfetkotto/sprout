@@ -3,6 +3,7 @@ package hier
 import (
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/elab"
@@ -90,8 +91,10 @@ type Cell struct {
 	scope    *sema.Scope
 	implicit map[string]bool
 	reset    string
-	gates    *Schematic
-	gate     *ast.GateInstance // for a gate primitive, which of src's instances
+	// resetText is the reset as written, when it is part of a signal.
+	resetText string
+	gates     *Schematic
+	gate      *ast.GateInstance // for a gate primitive, which of src's instances
 }
 
 // NetName is the net a port is wired to.
@@ -114,9 +117,22 @@ type Pin struct {
 	// net is named after the instance (or the interface port it came in
 	// through) rather than a declared signal.
 	Interface bool
+	// Text is the select or member of its net that a flop's clock or reset
+	// takes, with constant indexes evaluated: "ck[1]", "bus.ck". It is empty
+	// for the whole signal.
+	Text string
 	// Inverted is set on a flop's clock or asynchronous reset that acts on
 	// a falling edge (negedge), which is drawn with a bubble.
 	Inverted bool
+}
+
+// Shown is what the pin is connected to, for an info pane: the part of a
+// signal it takes, or else its nets.
+func (p Pin) Shown() string {
+	if p.Text != "" {
+		return p.Text
+	}
+	return strings.Join(p.Nets, ", ")
 }
 
 // Schematic returns what n contains, worked out the first time it is asked
@@ -185,6 +201,9 @@ type schBuilder struct {
 	implicit map[string]bool
 	inst     *sema.Instance
 	cells    []*Cell
+	// ignore are selects and members, by their text, that reading does not
+	// count: a clocked process's clock and reset.
+	ignore map[string]bool
 }
 
 // implicitNets collects the implicit nets visible in e: its own, and those of
@@ -434,8 +453,27 @@ func (b *schBuilder) addLogic(c *Cell, ins, outs []string) {
 // mistaken for the next-state logic, which is often an always_comb.
 func (b *schBuilder) clocked(a *ast.Always, ck clock) {
 	local := localNames(a.Body)
-	reset, resetEdge := asyncReset(a)
-	skip := func(name string) bool { return local[name] || name == ck.name || name == reset }
+	reset, resetX, resetEdge := asyncReset(a)
+	// A clock or reset that is a whole signal is left out of the data by its
+	// name. One that is a bit or member of a signal is left out only where
+	// that is what is written, as the rest of the signal may well be data: an
+	// interface carries its clock beside everything else.
+	var names []string
+	data := *b
+	data.ignore = map[string]bool{}
+	for _, e := range []struct {
+		name string
+		x    ast.Expr
+	}{{ck.name, ck.x}, {reset, resetX}} {
+		switch {
+		case e.name == "":
+		case isName(e.x):
+			names = append(names, e.name)
+		default:
+			data.ignore[ast.ExprString(e.x)] = true
+		}
+	}
+	skip := func(name string) bool { return local[name] || slices.Contains(names, name) }
 
 	var regs []string
 	copies := map[string][]string{} // a register's sources when it only copies
@@ -450,8 +488,8 @@ func (b *schBuilder) clocked(a *ast.Always, ck clock) {
 					regs = addAll(regs, b.signals([]string{r}))
 				}
 			}
-			ins = addAll(ins, b.readsExcept(n.LHS, true, local))
-			rhs := b.readsExcept(n.RHS, false, local)
+			ins = addAll(ins, data.readsExcept(n.LHS, true, local))
+			rhs := data.readsExcept(n.RHS, false, local)
 			ins = addAll(ins, rhs)
 			id, isIdent := n.RHS.(*ast.Ident)
 			switch {
@@ -464,8 +502,8 @@ func (b *schBuilder) clocked(a *ast.Always, ck clock) {
 		case *ast.EventTerm:
 			return false
 		case ast.Expr:
-			for _, r := range b.readsExcept(n, false, local) {
-				if r != reset {
+			for _, r := range data.readsExcept(n, false, local) {
+				if !slices.Contains(names, r) {
 					simple = false
 				}
 				ins = addAll(ins, []string{r})
@@ -474,7 +512,7 @@ func (b *schBuilder) clocked(a *ast.Always, ck clock) {
 		}
 		return true
 	})
-	ins = slices.DeleteFunc(ins, func(s string) bool { return s == ck.name || s == reset })
+	ins = slices.DeleteFunc(ins, func(s string) bool { return slices.Contains(names, s) })
 	for _, r := range regs {
 		if len(copies[r]) != 1 {
 			simple = false
@@ -484,6 +522,9 @@ func (b *schBuilder) clocked(a *ast.Always, ck clock) {
 	var next *Cell
 	if !simple {
 		next = &Cell{Kind: CellLogic, Name: a.Kind + " logic", Line: line(a), src: a, scope: b.scope, implicit: b.implicit, reset: reset}
+		if resetX != nil && !isName(resetX) {
+			next.resetText = ast.ExprString(resetX)
+		}
 		for _, s := range ins {
 			next.In = append(next.In, Pin{Name: s, Nets: []string{s}})
 		}
@@ -507,9 +548,9 @@ func (b *schBuilder) clocked(a *ast.Always, ck clock) {
 		} else {
 			d.Nets = copies[r]
 		}
-		f.In = append(f.In, d, Pin{Name: ">", Nets: b.signals([]string{ck.name}), Clock: true, Inverted: ck.edge == "negedge"})
+		f.In = append(f.In, d, Pin{Name: ">", Nets: b.signals([]string{ck.name}), Text: b.partText(ck.x), Clock: true, Inverted: ck.edge == "negedge"})
 		if reset != "" {
-			f.In = append(f.In, Pin{Name: "R", Nets: b.signals([]string{reset}), Inverted: resetEdge == "negedge"})
+			f.In = append(f.In, Pin{Name: "R", Nets: b.signals([]string{reset}), Text: b.partText(resetX), Inverted: resetEdge == "negedge"})
 		}
 		f.Out = []Pin{{Name: "Q", Nets: []string{r}}}
 		b.cells = append(b.cells, f)
@@ -519,13 +560,31 @@ func (b *schBuilder) clocked(a *ast.Always, ck clock) {
 	}
 }
 
-// asyncReset is the signal of a clocked process's second edge, and that
-// edge, as in always_ff @(posedge clk or negedge rst_n); empty when there
-// is none.
-func asyncReset(a *ast.Always) (name, edge string) {
+// isName reports whether an event's expression is a whole signal.
+func isName(x ast.Expr) bool {
+	if p, ok := x.(*ast.Paren); ok {
+		return isName(p.X)
+	}
+	_, ok := x.(*ast.Ident)
+	return ok
+}
+
+// partText is the text of a clock or reset that is part of a signal, or empty
+// for a whole one.
+func (b *schBuilder) partText(x ast.Expr) string {
+	if x == nil || isName(x) {
+		return ""
+	}
+	return eventText(b.inst, b.scope, x)
+}
+
+// asyncReset is the signal of a clocked process's second edge, that edge's
+// expression and the edge, as in always_ff @(posedge clk or negedge rst_n);
+// empty when there is none.
+func asyncReset(a *ast.Always) (name string, x ast.Expr, edge string) {
 	ts, ok := a.Body.(*ast.TimedStmt)
 	if !ok || ts.Control == nil {
-		return "", ""
+		return "", nil, ""
 	}
 	edges := 0
 	for _, ev := range ts.Control.Events {
@@ -534,12 +593,12 @@ func asyncReset(a *ast.Always) (name, edge string) {
 		}
 		edges++
 		if edges == 2 {
-			if id, ok := ev.X.(*ast.Ident); ok {
-				return id.Name, ev.Edge
+			if name := eventSignal(ev.X); name != "" {
+				return name, ev.X, ev.Edge
 			}
 		}
 	}
-	return "", ""
+	return "", nil, ""
 }
 
 // isConst reports whether an expression reads no names, as '0 and 4'b1 do.
@@ -739,6 +798,12 @@ func (b *schBuilder) readsExcept(e ast.Expr, lhs bool, local map[string]bool) []
 	var names []string
 	var walk func(e ast.Expr, target bool)
 	walk = func(e ast.Expr, target bool) {
+		switch e.(type) {
+		case *ast.Index, *ast.MemberSelect:
+			if !target && len(b.ignore) > 0 && b.ignore[ast.ExprString(e)] {
+				return
+			}
+		}
 		switch x := e.(type) {
 		case *ast.Ident:
 			if !target && !local[x.Name] {

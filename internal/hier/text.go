@@ -65,10 +65,13 @@ func RegisterHeading(regs []Register, flops int) string {
 var edgeArrows = map[string]string{"posedge": "↑", "negedge": "↓", "edge": "↕"}
 
 // ClockLabel is the register's clock with an arrow for its edge, such as
-// "↑clk"; empty when the clock is not a plain signal name.
+// "↑clk" or "↑ck[1]"; empty when the clock is not a signal.
 func (r Register) ClockLabel() string {
-	if r.Clock == "" {
-		return ""
+	switch {
+	case r.ClockText != "":
+		return edgeArrows[r.Edge] + r.ClockText
+	case r.Clock != "":
+		return edgeArrows[r.Edge] + r.Clock
 	}
-	return edgeArrows[r.Edge] + r.Clock
+	return ""
 }

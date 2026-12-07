@@ -95,7 +95,7 @@ func buildLogic(c *Cell) *Schematic {
 		// The asynchronous reset goes to the flops' R, not the logic, so
 		// its branch is left out.
 		if c.reset != "" {
-			if f, ok := body.(*ast.If); ok && b.readsOnly(f.Cond, c.reset) {
+			if f, ok := body.(*ast.If); ok && b.isReset(f.Cond, c) {
 				body = f.Else
 			}
 		}
@@ -110,6 +110,26 @@ func buildLogic(c *Cell) *Schematic {
 		b.out.Ports = append(b.out.Ports, SchPort{Name: name, Dir: Out, Net: e[name]})
 	}
 	return b.out
+}
+
+// isReset reports whether a condition tests the cell's asynchronous reset and
+// nothing else.
+func (b *logicBuilder) isReset(x ast.Expr, c *Cell) bool {
+	if c.resetText == "" {
+		return b.readsOnly(x, c.reset)
+	}
+	// Part of a signal: the condition must name that part, and read nothing
+	// besides it.
+	found := false
+	ast.Inspect(x, func(n ast.Node) bool {
+		if e, ok := n.(ast.Expr); ok && ast.ExprString(e) == c.resetText {
+			found = true
+		}
+		return !found
+	})
+	rest := *b.sch
+	rest.ignore = map[string]bool{c.resetText: true}
+	return found && len(rest.reads(x, false)) == 0
 }
 
 // readsOnly reports whether an expression reads the signal name and no

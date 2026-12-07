@@ -2,6 +2,7 @@ package hier
 
 import (
 	"slices"
+	"strconv"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/elab"
@@ -20,11 +21,14 @@ type Register struct {
 	// Port is true for an output port the process drives directly.
 	Port bool
 	// Clock is the signal of the first edge in the process's event list,
-	// such as "clk" for always_ff @(posedge clk or negedge rst_n); empty
-	// when it is not a plain name. Edge is that edge: "posedge", "negedge"
-	// or "edge" (either, LRM 9.4.2).
-	Clock string
-	Edge  string
+	// such as "clk" for always_ff @(posedge clk or negedge rst_n), and "ck"
+	// for @(posedge ck[CPU]); empty when it is not one signal. ClockText is
+	// the edge's expression with constant indexes evaluated ("ck[1]"), when
+	// it is more than the signal's name. Edge is that edge: "posedge",
+	// "negedge" or "edge" (either, LRM 9.4.2).
+	Clock     string
+	ClockText string
+	Edge      string
 	// Line (1-based) is where the register is declared.
 	Line int
 }
@@ -75,6 +79,9 @@ func findRegisters(e *elab.Node, model *sema.Model) []Register {
 	for _, sym := range found.syms {
 		ck := found.clocks[sym]
 		r := Register{Name: sym.Name, Port: sym.Kind == sema.SymPort, Clock: ck.name, Edge: ck.edge}
+		if t := eventText(inst, e.Scope, ck.x); t != ck.name {
+			r.ClockText = t
+		}
 		if sym.Decl != nil {
 			r.Line = sym.Decl.Pos().Line + 1
 		}
@@ -98,8 +105,13 @@ type regsFound struct {
 	clocks map[*sema.Symbol]clock
 }
 
-// clock is the first edge of a clocked process's event list.
-type clock struct{ name, edge string }
+// clock is the first edge of a clocked process's event list: the signal it is
+// on (ck for posedge ck[CPU], bus for posedge bus.ck), the edge, and the
+// expression as written.
+type clock struct {
+	name, edge string
+	x          ast.Expr
+}
 
 // regFinder walks a node's own body, recording each variable assigned inside
 // a clocked process. It does not descend into generate constructs, which are
@@ -163,14 +175,49 @@ func clockOf(a *ast.Always) (clock, bool) {
 	}
 	for _, ev := range ts.Control.Events {
 		if ev.Edge != "" {
-			ck := clock{edge: ev.Edge}
-			if id, ok := ev.X.(*ast.Ident); ok {
-				ck.name = id.Name
-			}
-			return ck, true
+			return clock{name: eventSignal(ev.X), edge: ev.Edge, x: ev.X}, true
 		}
 	}
 	return clock{}, a.Kind == "always_ff"
+}
+
+// eventSignal is the signal an edge is on: clk for posedge clk, and the signal
+// a select or member is taken from, ck for posedge ck[CPU] and bus for posedge
+// bus.ck. It is empty when it is not one signal.
+func eventSignal(x ast.Expr) string {
+	if r := lvalueRoots(x); len(r) == 1 {
+		return r[0]
+	}
+	return ""
+}
+
+// eventText is an edge's expression for a label, its constant indexes
+// evaluated: "ck[1]" for ck[pa_Setup::PCP_MAIN_CPU], "bus.ck". An index that
+// is not constant is "?". It is empty when the expression is not a signal, a
+// select of one or a member.
+func eventText(inst *sema.Instance, scope *sema.Scope, x ast.Expr) string {
+	switch x := x.(type) {
+	case *ast.Ident:
+		return x.Name
+	case *ast.Paren:
+		return eventText(inst, scope, x.X)
+	case *ast.MemberSelect:
+		if s := eventText(inst, scope, x.X); s != "" {
+			return s + "." + x.Member
+		}
+	case *ast.Index:
+		if s := eventText(inst, scope, x.X); s != "" {
+			if inst != nil {
+				if c, _ := inst.Eval(scope, x.Index); !c.Invalid() {
+					if v, ok := c.Int64(); ok {
+						return s + "[" + strconv.FormatInt(v, 10) + "]"
+					}
+				}
+			}
+			return s + "[?]"
+		}
+	}
+	return ""
 }
 
 // localNames are the variables declared inside a statement: block locals and
