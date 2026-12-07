@@ -113,9 +113,11 @@ type Pin struct {
 	// open port.
 	Nets  []string
 	Clock bool
-	// Interface is set on a pin connected to an interface instance, whose
-	// net is named after the instance (or the interface port it came in
-	// through) rather than a declared signal.
+	// Interface is set on a pin that carries signals both ways, being
+	// connected to an interface: an instance's or block's interface
+	// connection, and logic that both reads and drives one. Its net is named
+	// after the interface instance (or the interface port it came in
+	// through). It is among a cell's inputs, and drawn with a diamond.
 	Interface bool
 	// Text is the select or member of its net that a flop's clock or reset
 	// takes, with constant indexes evaluated: "ck[1]", "bus.ck". It is empty
@@ -124,6 +126,30 @@ type Pin struct {
 	// Inverted is set on a flop's clock or asynchronous reset that acts on
 	// a falling edge (negedge), which is drawn with a bubble.
 	Inverted bool
+}
+
+// Reads and Drives are the nets a cell reads and drives, a two-way pin's
+// among both.
+func (c *Cell) Reads() []string {
+	var out []string
+	for _, p := range c.In {
+		out = addAll(out, p.Nets)
+	}
+	return out
+}
+
+// Drives is the nets the cell drives; see Reads.
+func (c *Cell) Drives() []string {
+	var out []string
+	for _, p := range c.Out {
+		out = addAll(out, p.Nets)
+	}
+	for _, p := range c.In {
+		if p.Interface {
+			out = addAll(out, p.Nets)
+		}
+	}
+	return out
 }
 
 // Shown is what the pin is connected to, for an info pane: the part of a
@@ -433,15 +459,24 @@ func (b *schBuilder) callWrites(c *ast.Call) []ast.Expr {
 }
 
 // addLogic adds a logic cell reading ins and driving outs. A signal it both
-// drives and reads is an output only: the cloud holds the loop.
+// drives and reads is an output only: the cloud holds the loop. Not so an
+// interface, whose members go each way: it is a two-way pin, among the inputs
+// as an instance's is.
 func (b *schBuilder) addLogic(c *Cell, ins, outs []string) {
+	var twoWay []string
 	for _, s := range ins {
-		if !slices.Contains(outs, s) {
+		switch {
+		case !slices.Contains(outs, s):
 			c.In = append(c.In, Pin{Name: s, Nets: []string{s}})
+		case b.isInterfaceNet(s):
+			c.In = append(c.In, Pin{Name: s, Nets: []string{s}, Interface: true})
+			twoWay = append(twoWay, s)
 		}
 	}
 	for _, s := range outs {
-		c.Out = append(c.Out, Pin{Name: s, Nets: []string{s}})
+		if !slices.Contains(twoWay, s) {
+			c.Out = append(c.Out, Pin{Name: s, Nets: []string{s}})
+		}
 	}
 	b.cells = append(b.cells, c)
 }
@@ -634,21 +669,23 @@ func (b *schBuilder) blockEdge(own *sema.Scope, cells []*Cell) (in, out []Pin) {
 		sym, ok := own.Own(arrayName(name))
 		return !ok || sym == nil
 	}
+	// An interface from outside is two-way if something inside is connected
+	// to it both ways, or the block as a whole reads and drives it. One
+	// declared in the block drives its own net there and is no pin.
+	var twoWay []string
 	for _, s := range reads {
-		if outside(s) && !slices.Contains(drives, s) && b.isSignal(s) {
-			in = append(in, Pin{Name: s, Nets: []string{s}, Interface: slices.Contains(ifaces, s)})
+		switch {
+		case !outside(s):
+		case slices.Contains(ifaces, s) || slices.Contains(drives, s) && b.isInterfaceNet(s):
+			in = append(in, Pin{Name: s, Nets: []string{s}, Interface: true})
+			twoWay = append(twoWay, s)
+		case !slices.Contains(drives, s) && b.isSignal(s):
+			in = append(in, Pin{Name: s, Nets: []string{s}})
 		}
 	}
 	for _, s := range drives {
-		if outside(s) && b.isSignal(s) {
+		if outside(s) && b.isSignal(s) && !slices.Contains(twoWay, s) {
 			out = append(out, Pin{Name: s, Nets: []string{s}})
-		}
-	}
-	// An interface used inside but declared outside: one declared in the
-	// block drives its own net there, so it is among drives.
-	for _, s := range ifaces {
-		if !slices.Contains(drives, s) && !slices.ContainsFunc(in, func(p Pin) bool { return p.Name == s }) {
-			in = append(in, Pin{Name: s, Nets: []string{s}, Interface: true})
 		}
 	}
 	return in, out
@@ -861,6 +898,45 @@ func (b *schBuilder) eventNets(name string, x ast.Expr) []string {
 		return t
 	}
 	return b.signals([]string{name})
+}
+
+// isInterfaceNet reports whether a net is an interface: an instance of one,
+// an array of them or an element, or an interface port.
+func (b *schBuilder) isInterfaceNet(name string) bool {
+	if b.node == nil {
+		return false
+	}
+	if arrayName(name) != name {
+		return b.ifaceElement(name) != nil
+	}
+	sym := b.scope.Lookup(name).Symbol
+	if sym == nil {
+		return false
+	}
+	switch sym.Kind {
+	case sema.SymInstance:
+		for n := b.node; n != nil; n = n.Parent {
+			for _, c := range n.Children {
+				if arrayName(c.Name) == name && c.Def != nil && c.Def.Kind.String() == "interface" {
+					return true
+				}
+			}
+			if n.Kind != elab.KindBlock {
+				break
+			}
+		}
+	case sema.SymPort:
+		n := b.node
+		for n.Kind == elab.KindBlock && n.Parent != nil {
+			n = n.Parent
+		}
+		for _, p := range n.Ports {
+			if p.Name == name {
+				return p.Interface != nil || len(p.Elements) > 0
+			}
+		}
+	}
+	return false
 }
 
 // signals keeps the names that are signals (variables, nets and ports) of

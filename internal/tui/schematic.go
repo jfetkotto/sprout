@@ -619,13 +619,6 @@ func (m *Model) schInfoLines(w int) []string {
 			add("at", fmt.Sprintf("%s:%d", hier.RelPath(f), line))
 		}
 	}
-	nets := func(pins []hier.Pin) string {
-		var s []string
-		for _, p := range pins {
-			s = append(s, p.Nets...)
-		}
-		return strings.Join(s, ", ")
-	}
 	if p := o.Port; p != nil {
 		out = append(out, m.st.title.Render(p.Name), "")
 		add("port", map[hier.PinDir]string{hier.In: "input", hier.Out: "output", hier.InOut: "inout"}[p.Dir])
@@ -658,10 +651,10 @@ func (m *Model) schInfoLines(w int) []string {
 		}
 	case hier.CellLogic:
 		add("kind", "logic")
-		if s := nets(c.In); s != "" {
+		if s := strings.Join(c.Reads(), ", "); s != "" {
 			add("reads", s)
 		}
-		if s := nets(c.Out); s != "" {
+		if s := strings.Join(c.Drives(), ", "); s != "" {
 			add("drives", s)
 		}
 	}

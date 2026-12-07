@@ -49,10 +49,28 @@ module Procs (input logic d, input logic sel, output logic y, output logic q);
   end
 endmodule
 
+module Dirs (input logic d, output logic y);
+  in_Bus both ();
+  in_Bus wr ();
+  in_Bus rd ();
+  assign both.req = both.ck;
+  if (1) begin : la_both
+    assign both.ck = d;
+    assign y = both.req;
+  end
+  if (1) begin : la_write
+    assign wr.req = d;
+  end
+  if (1) begin : la_read
+    wire w = rd.ck;
+  end
+endmodule
+
 module ifelem_root (input logic ck, input logic d, input logic sel);
   in_Bus up ();
   in_Bus down [1:0] ();
   assign up.ck = ck;
   Master u_Master (.up(up), .down(down));
   Procs u_Procs (.d(d), .sel(sel), .y(), .q());
+  Dirs u_Dirs (.d(d), .y());
 endmodule

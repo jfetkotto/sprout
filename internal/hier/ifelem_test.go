@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jfetkotto/sprout/internal/design"
@@ -57,13 +58,13 @@ func TestSchematicInterfaceElementSelects(t *testing.T) {
 	drivers, loads := netUsers(nodes["u_Master"].Schematic())
 	for _, k := range []string{"0", "1"} {
 		net := "downInt[" + k + "]"
-		check(net+" drivers", drivers[net], net, "la_out["+k+"]")
-		check(net+" loads", loads[net], "u_Slaves")
+		check(net+" drivers", drivers[net], net)
+		check(net+" loads", loads[net], "la_out["+k+"]", "u_Slaves")
 	}
 	check("downInt drivers", drivers["downInt"])
 	check("downInt loads", loads["downInt"])
 	// The elements of an array port are on the port's net.
-	check("down drivers", drivers["down"], "la_out[0]", "la_out[1]")
+	check("down loads", loads["down"], "la_out[0]", "la_out[1]")
 
 	s := nodes["u_Procs"].Schematic()
 	drivers, loads = netUsers(s)
@@ -102,5 +103,92 @@ func TestSchematicInterfaceElementSelects(t *testing.T) {
 	}
 	for _, p := range own.Out {
 		t.Errorf("la_own: unexpected output pin %s", p.Name)
+	}
+}
+
+// An interface carries signals both ways, so what both reads and drives one is
+// not drawn as its driver: it is with the instances on it, its pin two-way.
+// What only reads or only drives it keeps its side.
+func TestSchematicInterfaceDirections(t *testing.T) {
+	res, err := design.Load(context.Background(), design.Options{
+		Files: []string{filepath.Join("testdata", "sch_ifelem.sv")},
+		Tops:  []string{"ifelem_root"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodes := map[string]*Node{}
+	for _, c := range Build(res.Design).Roots[0].Children {
+		nodes[c.Name] = c
+	}
+	// side is where a cell has a net: "in", "two-way" or "out".
+	side := func(s *Schematic, cell, net string) string {
+		t.Helper()
+		var got []string
+		for _, c := range s.Cells {
+			if c.Name != cell {
+				continue
+			}
+			for _, p := range c.In {
+				if slices.Contains(p.Nets, net) {
+					if p.Interface {
+						got = append(got, "two-way")
+					} else {
+						got = append(got, "in")
+					}
+				}
+			}
+			for _, p := range c.Out {
+				if slices.Contains(p.Nets, net) {
+					got = append(got, "out")
+				}
+			}
+		}
+		return strings.Join(got, "+")
+	}
+	check := func(s *Schematic, cell, net, want string) {
+		t.Helper()
+		if got := side(s, cell, net); got != want {
+			t.Errorf("%s on %s: %q, want %q", cell, net, got, want)
+		}
+	}
+
+	m := nodes["u_Master"].Schematic()
+	for _, k := range []string{"0", "1"} {
+		check(m, "la_out["+k+"]", "downInt["+k+"]", "two-way")
+		check(m, "la_out["+k+"]", "down", "two-way")
+		check(m, "u_Slaves", "downInt["+k+"]", "two-way")
+	}
+
+	d := nodes["u_Dirs"].Schematic()
+	check(d, "assign", "both", "two-way")
+	check(d, "la_both", "both", "two-way")
+	check(d, "la_write", "wr", "out")
+	check(d, "la_read", "rd", "in")
+	for _, c := range d.Cells {
+		if c.Name != "la_both" {
+			continue
+		}
+		// Inside, each assign has one direction and the block's port both.
+		in := c.Node.Schematic()
+		if p := c.Node.port("both"); p == nil || p.Dir != InOut {
+			t.Errorf("la_both's port: %+v", p)
+		}
+		var sides []string
+		for _, x := range in.Cells {
+			sides = append(sides, side(in, x.Name, "both"))
+		}
+		if len(in.Cells) != 2 || !strings.Contains(strings.Join(sides, " "), "out") {
+			t.Errorf("inside la_both: %q", sides)
+		}
+	}
+	// A vector that logic both reads and drives is still its output.
+	p := nodes["u_Procs"].Schematic()
+	for _, c := range p.Cells {
+		for _, pin := range c.In {
+			if pin.Interface && c.Kind != CellInstance && c.Kind != CellBlock {
+				t.Errorf("%s: unexpected two-way pin %s", c.Name, pin.Name)
+			}
+		}
 	}
 }
