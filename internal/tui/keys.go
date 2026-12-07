@@ -352,7 +352,9 @@ func (m *Model) searchKey(k tea.KeyPressMsg) {
 	case "enter":
 		m.searching = false
 		q := m.input
-		if q == "" {
+		if q != "" {
+			m.literal = false
+		} else {
 			q = m.query // a bare "/" repeats the last search, as in vim
 		}
 		if q == "" {
@@ -391,10 +393,16 @@ func (m *Model) setQuery(q string) {
 		m.isMatch[i] = false
 	}
 	m.query = q
-	m.matches = m.tree.Find(hier.NewMatcher(q))
+	m.matches = m.tree.Find(hier.Query{Text: q, Literal: m.literal}.NodeMatcher())
 	for _, i := range m.matches {
 		m.isMatch[i] = true
 	}
+}
+
+// setWord searches for a name as it stands, as * and # do.
+func (m *Model) setWord(q string) {
+	m.literal = true
+	m.setQuery(q)
 }
 
 // clearHighlights is esc, like vim's :nohlsearch: matches stop being
@@ -457,7 +465,7 @@ func (m *Model) searchWord(dir int) {
 		q = cur.Name
 	}
 	m.searchDir = dir
-	m.setQuery(q)
+	m.setWord(q)
 	m.repeatSearch(dir, 1)
 }
 

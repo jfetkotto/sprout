@@ -8,7 +8,6 @@ package hier
 import (
 	"path/filepath"
 	"strconv"
-	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/elab"
@@ -235,36 +234,23 @@ func paramValue(p elab.Param) string {
 // Matcher reports whether a node matches a search query.
 type Matcher func(*Node) bool
 
-// NewMatcher builds a vim-style smartcase matcher: the query is
-// case-insensitive unless it has an upper-case letter. A query with a dot is
-// matched against the full path; otherwise against the node's name and its
-// module name. An empty query matches nothing.
-func NewMatcher(query string) Matcher {
-	if query == "" {
+// NewMatcher matches nodes as TextMatcher matches text: against the full path
+// for a query that IsPath, else against the node's name and its module name.
+// An empty query matches nothing.
+func NewMatcher(query string) Matcher { return Query{Text: query}.NodeMatcher() }
+
+// NodeMatcher matches nodes with the query; see NewMatcher.
+func (q Query) NodeMatcher() Matcher {
+	if q.Text == "" {
 		return func(*Node) bool { return false }
 	}
-	byPath := strings.Contains(query, ".")
-	contains := TextMatcher(query)
+	byPath := q.IsPath()
+	match := q.Matcher()
 	return func(n *Node) bool {
 		if byPath {
-			return contains(n.Path)
+			return match(n.Path)
 		}
-		return contains(n.Name) || (n.Module != "" && contains(n.Module))
-	}
-}
-
-// TextMatcher matches text with a query as NewMatcher does: smartcase, by
-// substring. The schematic's search uses it on the names it draws.
-func TextMatcher(query string) func(string) bool {
-	fold := strings.ToLower(query) == query
-	return func(s string) bool {
-		if query == "" {
-			return false
-		}
-		if fold {
-			s = strings.ToLower(s)
-		}
-		return strings.Contains(s, query)
+		return match(n.Name) || (n.Module != "" && match(n.Module))
 	}
 }
 
