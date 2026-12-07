@@ -402,3 +402,33 @@ func TestSearchPatternAndDrawing(t *testing.T) {
 		}
 	}
 }
+
+func TestFind(t *testing.T) {
+	h := newHandler(options(t), true)
+	var f foundJSON
+	// The design, asking until it has all been read.
+	for range 100 {
+		get(t, h, "/api/find?q=ufast", &f)
+		if f.Indexed == f.Nodes {
+			break
+		}
+	}
+	if f.Indexed != f.Nodes || len(f.Items) == 0 || f.Items[0].Label != "u_fast" || f.Items[0].Kind != "instance" {
+		t.Errorf("design: %+v", f)
+	}
+	// One schematic lists only what it shows.
+	get(t, h, "/api/find?q=&node=0&cloud=-1", &f)
+	if f.Total == 0 || f.Total != f.Of {
+		t.Errorf("schematic: %+v", f)
+	}
+	for _, it := range f.Items {
+		if it.Where != "top" && !strings.HasPrefix(it.Where, "top.g[") {
+			t.Errorf("from elsewhere: %+v", it)
+		}
+	}
+	for _, bad := range []string{"/api/find?node=999", "/api/find?node=0&cloud=999"} {
+		if code := get(t, h, bad, nil); code != http.StatusNotFound {
+			t.Errorf("%s: status %d", bad, code)
+		}
+	}
+}

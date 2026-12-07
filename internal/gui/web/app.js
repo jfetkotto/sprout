@@ -35,7 +35,7 @@ const helpSections = [
     ["ctrl-w > <", "widen, narrow the tree"],
     ["ctrl-w =", "reset the split"],
     ["gh gs", "hierarchy, schematic window"],
-    ["space", "menu"],
+    ["space s S", "find in schematic, design"],
     ["space r", "parameter radix"],
     ["space ?", "this help"],
   ]],
@@ -47,6 +47,8 @@ const helpSections = [
 function menuItems(name) {
   if (name === "space") {
     return [
+      { key: "s", what: "search schematic", run: () => openPicker(false) },
+      { key: "S", what: "search design", run: () => openPicker(true) },
       { key: "r", what: "parameter radix", sub: "radix" },
       { key: "?", what: "keys", run: () => { S.help = true; } },
     ];
@@ -442,6 +444,7 @@ function menuKey(k) {
 // key handles one key in the browser; it returns a promise for a search.
 function key(e, k) {
   if (S.searching) return searchKey(e, k);
+  if (P) return pickerKey(e, k);
   if (S.help) {
     switch (k) {
       case "j": case "down": $("help-body").scrollTop += rowH; break;
@@ -854,6 +857,7 @@ function render() {
   renderWindows();
   renderHelp();
   renderMenu();
+  renderPicker();
   renderInfo().catch((e) => say(e.message, true));
 }
 
@@ -878,7 +882,7 @@ document.addEventListener("paste", (e) => {
 
 $("tree").addEventListener("click", (e) => {
   const row = e.target.closest(".row");
-  if (!row || S.help || S.menu) return;
+  if (!row || S.help || S.menu || P) return;
   const r = Number(row.dataset.row);
   moveTo(r);
   setExpanded(S.rows[S.cursor], !S.expanded[S.rows[S.cursor]]); // a leaf: no-op
@@ -894,7 +898,7 @@ $("tree").addEventListener("wheel", (e) => {
 
 $("windows").addEventListener("click", (e) => {
   const tab = e.target.closest(".tab");
-  if (!tab || S.help || S.menu) return;
+  if (!tab || S.help || S.menu || P) return;
   const r = setWindow(tab.dataset.win);
   render();
   if (r && r.then) r.then(render, (err) => { say(err.message, true); render(); });
