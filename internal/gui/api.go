@@ -30,7 +30,8 @@ type treeJSON struct {
 	Depth       []int    `json:"depth"`
 	Descendants []int    `json:"descendants"`
 	// Tone marks the instances that are not the design's own RTL, by index:
-	// "macro" for a library cell, "unresolved" for a black box.
+	// "macro" for a library cell, "vhdl" for a VHDL entity, "unresolved"
+	// for a black box.
 	Tone map[int]string `json:"tone,omitempty"`
 }
 
@@ -282,6 +283,8 @@ func tone(n *hier.Node) string {
 	switch {
 	case n.Unresolved:
 		return "unresolved"
+	case n.VHDL:
+		return "vhdl"
 	case n.Library:
 		return "macro"
 	}

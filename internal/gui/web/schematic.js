@@ -109,6 +109,9 @@ async function showSchematic(node, cloud = -1) {
   SC.netEls = [];
   for (const g of SC.svg.querySelectorAll(".net")) SC.netEls[Number(g.dataset.net)] = g;
   clampView();
+  if (cloud < 0 && tone(node) === "vhdl") {
+    say(`${T.name[node]} is VHDL: only the ports of entity ${T.module[node]} are read`, false);
+  }
   await schFind(); // to highlight the last search's matches
 }
 

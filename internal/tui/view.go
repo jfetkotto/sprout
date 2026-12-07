@@ -323,6 +323,8 @@ func (m *Model) nodeInfoLines(n *hier.Node, w int) []string {
 	switch {
 	case n.Unresolved:
 		kv("status", "module not found: blackboxed")
+	case n.VHDL:
+		kv("source", "VHDL entity (ports only)")
 	case n.Library:
 		kv("source", "library cell")
 	}

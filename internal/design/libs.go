@@ -4,13 +4,16 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
+
+	"github.com/jfetkotto/sprout/internal/vhdl"
 )
 
 // defaultLibExts are tried in a library directory when no list gives
 // "+libext+".
-var defaultLibExts = []string{".v", ".sv", ""}
+var defaultLibExts = []string{".v", ".sv", "", ".vhd", ".vhdl"}
 
 func libExts(exts []string) []string {
 	if len(exts) == 0 {
@@ -22,10 +25,11 @@ func libExts(exts []string) []string {
 // searchLibDirs finds the modules the parsed files instantiate but do not
 // define in the library directories, as "<dir>/<name><ext>", trying the
 // directories in order and each extension in turn. A file found may use more
-// modules, so the search repeats until a round finds nothing new. fresh
-// reports whether a path has not been read yet (and marks it read). It returns
+// modules, so the search repeats until a round finds nothing new. have reports
+// whether a name is already provided other than by parsed, and fresh
+// whether a path has not been read yet (and marks it read). It returns
 // the files it parsed.
-func searchLibDirs(parsed []parsedFile, dirs, exts []string, fresh func(string) bool, parse func([]string) []parsedFile) []parsedFile {
+func searchLibDirs(parsed []parsedFile, dirs, exts []string, have, fresh func(string) bool, parse func([]string) []parsedFile) []parsedFile {
 	defined, wanted := map[string]bool{}, map[string]bool{}
 	note := func(files []parsedFile) {
 		for _, p := range files {
@@ -40,7 +44,7 @@ func searchLibDirs(parsed []parsedFile, dirs, exts []string, fresh func(string) 
 	for {
 		var missing []string
 		for name := range wanted {
-			if !defined[name] && !tried[name] {
+			if !defined[name] && !tried[name] && !have(name) {
 				missing = append(missing, name)
 			}
 		}
@@ -64,9 +68,16 @@ func searchLibDirs(parsed []parsedFile, dirs, exts []string, fresh func(string) 
 func findLib(dirs, exts []string, name string) (string, bool) {
 	for _, d := range dirs {
 		for _, x := range exts {
-			p := filepath.Join(d, name+x)
-			if st, err := os.Stat(p); err == nil && !st.IsDir() {
-				return p, true
+			// VHDL ignores case, so its file may well be named in lower case.
+			names := []string{name}
+			if low := strings.ToLower(name); low != name && vhdl.IsFile(x) {
+				names = append(names, low)
+			}
+			for _, n := range names {
+				p := filepath.Join(d, n+x)
+				if st, err := os.Stat(p); err == nil && !st.IsDir() {
+					return p, true
+				}
 			}
 		}
 	}

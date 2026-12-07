@@ -22,7 +22,7 @@ sprout -f filelists/soc.f --top soc_top
 | `--top module` | elaborate this module as a root (repeatable); by default every module nothing instantiates |
 | `-l`, `--lib list` | read a library list: models of the cells the design uses; a file it names that is missing is a warning, not an error (repeatable) |
 | `--max-steps n` | the constant-evaluation step budget of one parameter, override or generate condition (default: svparse's, ten million); raise it for a design whose constant functions are heavy |
-| `--lib-dir dir` | a library directory: a module the design uses but does not define is read from `dir/<module>.v` (or `.sv`) (repeatable); `-y dir` in a file list |
+| `--lib-dir dir` | a library directory: a module the design uses but does not define is read from `dir/<module>.v` (or `.sv`, `.vhd`, `.vhdl`) (repeatable); `-y dir` in a file list |
 | `-I dir` | add an include directory (repeatable) |
 | `-D name[=value]` | define a macro (repeatable); overrides `+define+` in lists |
 | `--config file` | settings file (default `~/.config/sprout/config.yaml`) |
@@ -58,12 +58,13 @@ elaborated; the status bar counts errors (`E`) and warnings (`W`).
 | `-f other.f` (or `-F`) | another list, read in place |
 | `-v lib.v` | a library file: read, but its modules are cells, never tops |
 | `-y dir` | a library directory, searched by module name (`--lib-dir` on the command line) |
-| `+libext+.v+.sv` | the extensions tried in library directories (default `.v`, then `.sv`, then none) |
+| `+libext+.v+.sv` | the extensions tried in library directories (default `.v`, `.sv`, none, `.vhd`, then `.vhdl`) |
 | `+incdir+dir`, `+define+NAME=value` | include directories and macros |
 | `// comment`, `# comment` | ignored |
 
 Paths are relative to the list, and `$VAR` is expanded. Other `+` and `-`
-options are ignored. Only SystemVerilog and Verilog are read: Liberty
+options are ignored. SystemVerilog and Verilog are read, and of VHDL the
+entity declarations (see [VHDL](#vhdl)): Liberty
 `.lib`, LEF/DEF and compiled libraries are not (an `#addLibertyFile(...)`
 line is a comment).
 
@@ -103,6 +104,31 @@ keeps the plain single border, so it stands apart without using colour
 In the web browser a library cell's border is doubled, a black box's is
 dashed and a generate block's dash-dotted. To turn black boxes into real
 cells, give their models with `--lib` or `--lib-dir`.
+
+### VHDL
+
+A `.vhd` or `.vhdl` file may be listed with the rest, given on the command
+line, or found by name in a library directory. Only what is seen from outside
+is read: each entity's generics and ports, and the packages their types come
+from. Architectures are not, so an entity instantiated from SystemVerilog has
+its real pins, directions and widths, but nothing inside: it is tagged
+`[vhdl]`, its info pane says `VHDL entity (ports only)`, and its schematic
+holds its ports alone. VHDL that instantiates SystemVerilog is not followed,
+and an entity is never a top.
+
+- **Types:** `std_(u)logic(_vector)`, `bit(_vector)`, `unsigned`, `signed`,
+  `integer`, `natural`, `positive`, `boolean`, `real`, `string`, and the
+  constants, subtypes, array and record types of packages named in `use`
+  clauses. Records are shown as packed structs.
+- **Ranges and defaults:** numbers, generics, package constants and
+  `+ - * / ** mod rem abs`. Functions, attributes such as `'length`, and
+  VHDL-2008 generic types and packages are not read; a `vhdl` warning says
+  which port is affected, and no width is shown for it.
+- **Names:** VHDL ignores case, so an entity and its generics and ports take
+  the spelling of the SystemVerilog that instantiates them. A SystemVerilog
+  module of the same name is used instead of the entity.
+- A port named by a SystemVerilog keyword is shown escaped (`\reg`), as
+  SystemVerilog has to write it.
 
 ## Keys
 
@@ -386,6 +412,7 @@ silently ignored.
 | `internal/cli` | command line |
 | `internal/design` | file lists, parsing and elaboration through svparse's public packages |
 | `internal/hier` | sprout's own hierarchy model, independent of svparse types; UPF data will attach here |
+| `internal/vhdl` | reads VHDL entity and package declarations, for `internal/design` |
 | `internal/config` | `config.yaml` |
 | `internal/schematic` | lays out a node's netlist as a schematic with routed wires, in text or SVG |
 | `internal/tui` | the bubbletea browser |

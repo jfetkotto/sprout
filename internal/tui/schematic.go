@@ -116,6 +116,14 @@ func (m *Model) showSchematic(n *hier.Node) {
 	}
 	m.sch.node, m.sch.cloud = n, nil
 	m.resetView()
+	if n.VHDL {
+		m.say(onlyEntity(n), false)
+	}
+}
+
+// onlyEntity explains why a VHDL entity's schematic holds only its ports.
+func onlyEntity(n *hier.Node) string {
+	return fmt.Sprintf("%s is VHDL: only the ports of entity %s are read", n.Name, n.Module)
 }
 
 // resetView shows a drawing from its top left with nothing selected.
