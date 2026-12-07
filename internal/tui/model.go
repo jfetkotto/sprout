@@ -97,6 +97,11 @@ type Model struct {
 	// radix is the base the info pane writes parameter values in.
 	radix hier.Radix
 
+	// picker is the open list of space s or space S, or nil; index holds the
+	// design's items once space S has asked for them.
+	picker *picker
+	index  *hier.Index
+
 	// menu is the name of the open menu, or empty.
 	menu string
 
@@ -168,6 +173,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.finishLoading(msg)
+	case indexTick:
+		return m, m.indexMore(msg)
 	case tea.MouseClickMsg, tea.MouseMotionMsg, tea.MouseReleaseMsg, tea.MouseWheelMsg:
 		if !m.loading {
 			m.mouse(msg)

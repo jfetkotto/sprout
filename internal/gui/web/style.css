@@ -91,6 +91,24 @@ body {
 #help-body div { white-space: pre; }
 #help-body .key { color: var(--instance); display: inline-block; min-width: 14ch; }
 
+/* The pickers: large and centred, as Helix's. */
+#picker { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+#picker[hidden] { display: none; }
+#picker-box {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+  padding: 0.25em 2ch; width: 90vw;
+}
+#picker-prompt { display: flex; justify-content: space-between; white-space: pre; border-bottom: 1px solid var(--border); }
+#picker-query { overflow: hidden; }
+#picker-count { color: var(--label); padding-left: 2ch; }
+#picker .item { display: flex; gap: 2ch; height: var(--row); white-space: pre; overflow: hidden; cursor: pointer; }
+#picker .kind { color: var(--label); flex: none; width: 9ch; }
+#picker .name { color: var(--instance); flex: none; width: 32ch; overflow: hidden; text-overflow: ellipsis; }
+/* The end of a path says most about where it is, so its start is cut. */
+#picker .where { color: var(--module); overflow: hidden; text-overflow: ellipsis; direction: rtl; unicode-bidi: plaintext; }
+#picker .item.current { background: var(--selected-bg); font-weight: bold; }
+#picker .item.current span { color: var(--selected-fg); }
+
 #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); }
 #loading[hidden] { display: none; }
 #loading.error { color: var(--error); }

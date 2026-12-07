@@ -44,7 +44,7 @@ const schematicHelp = [
     ["ctrl-w > <", "widen, narrow the drawing"],
     ["ctrl-w =", "reset the split"],
     ["gh gs", "hierarchy, schematic window"],
-    ["space", "menu"],
+    ["space s S", "find in schematic, design"],
     ["space r", "parameter radix"],
     ["space ?", "this help"],
   ]],
@@ -728,7 +728,7 @@ function schClick(target) {
   const pane = $("sch");
   let drag = null;
   pane.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || S.help || S.menu || !SC.data) return;
+    if (e.button !== 0 || S.help || S.menu || P || !SC.data) return;
     drag = { x: e.clientX, y: e.clientY, ox: SC.x, oy: SC.y, moved: false, id: e.pointerId };
   });
   pane.addEventListener("pointermove", (e) => {

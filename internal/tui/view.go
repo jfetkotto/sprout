@@ -20,6 +20,8 @@ func (m *Model) View() tea.View {
 	switch {
 	case m.loading:
 		v = tea.NewView(m.loadingView())
+	case m.picker != nil && m.width > 0:
+		v = tea.NewView(m.overlayPicker(m.browserView()))
 	case m.help && m.width > 0:
 		v = tea.NewView(m.overlay(m.browserView(), m.helpBox()))
 	case m.menu != "" && m.width > 0:

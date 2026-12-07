@@ -93,7 +93,9 @@ type schematics struct {
 	done map[[2]int]*schematicJSON
 	// drawings are the layouts behind done, which searches look through.
 	drawings map[[2]int]*schematic.Diagram
-	files    map[string][]string
+	// index is the design's items, once space S has asked for them.
+	index *hier.Index
+	files map[string][]string
 }
 
 func newSchematics() *schematics {

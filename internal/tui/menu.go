@@ -32,6 +32,8 @@ func (m *Model) menuItems(name string) []menuItem {
 	switch name {
 	case spaceMenu:
 		return []menuItem{
+			{key: "s", what: "search schematic", run: func(m *Model) { m.openPicker(false) }},
+			{key: "S", what: "search design", run: func(m *Model) { m.openPicker(true) }},
 			{key: "r", what: "parameter radix", sub: radixMenu},
 			{key: "?", what: "keys", run: func(m *Model) { m.help, m.helpOffset = true, 0 }},
 		}

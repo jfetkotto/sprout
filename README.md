@@ -133,9 +133,20 @@ picks an entry, and any other key closes it. `space ?` lists these keys.
 | `esc` | clear search highlights and the message; in the prompt, cancel it. `n` and `N` still repeat the last search |
 | `gh` `gs` | go to the hierarchy, schematic window |
 | `space` | open the menu (`esc` closes it) |
+| `space s` `space S` | find anything by name in the current schematic, in the whole design (below) |
 | `space r` | choose the radix of parameter values: `h` hex (the default), `d` decimal, `b` binary, `o` octal |
 | `space ?` | show these keys in a popup (`j` `k` scroll it; `space`, `esc` or `q` close it) |
 | `q`, `ctrl-c` | quit |
+
+`space s` and `space S` open a picker, as Helix's: type to narrow the list of
+instances, interfaces, generate blocks, ports, nets, registers and instance
+pins, move with the arrows (or `ctrl-p` `ctrl-n`), and press `enter` to go
+there; `esc` closes it. `space s` lists the schematic shown (in the hierarchy,
+that of the selected node), `space S` the whole design, which it reads the
+first time, filling the list as it goes. Plain text matches fuzzily, its
+letters in order but not necessarily together (`ucpalu`); a query with any of
+`* + ? ^ $ | ( ) [ ] { } \` is a regular expression, matched as `/` matches
+it.
 
 A search looks through the whole tree, not only the open part, and opens
 whatever it needs to show a match. It matches instance names and module

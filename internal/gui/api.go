@@ -170,6 +170,33 @@ func newHandler(opts Options, loopbackOnly bool) http.Handler {
 		}
 		writeJSON(w, r, found)
 	})
+	// A picker's query: across the design, or with node (and cloud), among
+	// what that node's schematic shows.
+	mux.HandleFunc("GET /api/find", func(w http.ResponseWriter, r *http.Request) {
+		v := r.URL.Query()
+		if !v.Has("node") {
+			writeJSON(w, r, schs.findAll(t, v.Get("q")))
+			return
+		}
+		i, err := strconv.Atoi(v.Get("node"))
+		if err != nil || i < 0 || i >= len(t.All) {
+			http.Error(w, "no such node", http.StatusNotFound)
+			return
+		}
+		cloud := -1
+		if c := v.Get("cloud"); c != "" {
+			if cloud, err = strconv.Atoi(c); err != nil {
+				http.Error(w, "bad cloud", http.StatusBadRequest)
+				return
+			}
+		}
+		found, ok := schs.find(t.All[i], cloud, v.Get("q"))
+		if !ok {
+			http.Error(w, "no such logic", http.StatusNotFound)
+			return
+		}
+		writeJSON(w, r, found)
+	})
 	web, _ := fs.Sub(webFiles, "web")
 	mux.Handle("GET /", http.FileServerFS(web))
 	if !loopbackOnly {

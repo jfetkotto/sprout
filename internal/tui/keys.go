@@ -19,13 +19,17 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	s := k.String()
+	if m.picker != nil {
+		m.pickerKey(k)
+		return nil
+	}
 	if m.help {
 		m.helpKey(s)
 		return nil
 	}
 	if m.menu != "" {
 		m.menuKey(k)
-		return nil
+		return m.pickerCmd()
 	}
 
 	if m.pending != "" {
@@ -207,6 +211,10 @@ func (m *Model) chord(c string, n int) {
 func (m *Model) mouse(msg tea.Msg) {
 	treeW, infoW := m.panes()
 	h := m.treeHeight()
+	if m.picker != nil {
+		m.pickerMouse(msg)
+		return
+	}
 	if m.menu != "" {
 		if _, ok := msg.(tea.MouseClickMsg); ok {
 			m.menu = ""

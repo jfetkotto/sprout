@@ -683,7 +683,7 @@ func TestSpaceMenu(t *testing.T) {
 	}
 	lines := screen(m)
 	// A small box without a title, in the bottom right corner.
-	if top, item, bottom := lines[28], lines[30], lines[31]; !strings.HasSuffix(top, "───╮") ||
+	if top, item, bottom := lines[26], lines[30], lines[31]; !strings.HasSuffix(top, "───╮") ||
 		!strings.Contains(item, "│ ?  keys") || !strings.HasSuffix(bottom, "╯") || ansi.StringWidth(bottom) != 100 {
 		t.Errorf("menu:\n%s\n%s\n%s", top, item, bottom)
 	}
