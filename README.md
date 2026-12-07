@@ -67,6 +67,11 @@ options are ignored. Only SystemVerilog and Verilog are read: Liberty
 `.lib`, LEF/DEF and compiled libraries are not (an `#addLibertyFile(...)`
 line is a comment).
 
+The design's source files are read as a compiler reads one command line: a
+`` `define `` in one file holds in the files after it, until an `` `undef ``.
+Library files are each read on their own, with only the `+define+` and `-D`
+macros.
+
 A module found in a `-y` directory may use others, so the search repeats
 until nothing new turns up. Files from `-v`, `-y`/`--lib-dir` and `--lib` are library
 files: their modules never become tops, so a technology library does not

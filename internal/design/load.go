@@ -191,7 +191,7 @@ func Load(ctx context.Context, opts Options) (*Result, error) {
 		liveDirs = append(liveDirs, d.Path)
 	}
 
-	parsed := parseFiles(append(slices.Clone(files), libFiles...), inc, macros)
+	parsed := append(parseUnit(files, inc, macros), parseFiles(libFiles, inc, macros)...)
 	if len(liveDirs) > 0 {
 		found := searchLibDirs(parsed, liveDirs, libExts(exts), fresh, func(paths []string) []parsedFile {
 			return parseFiles(paths, inc, macros)
@@ -304,9 +304,74 @@ type parsedFile struct {
 	err   error
 }
 
-// parseFiles reads, preprocesses and parses files in parallel, returning one
-// result per file in the same order. Each file is preprocessed on its own
-// (macros do not carry from one file to the next), as svparse does.
+// parseUnit reads, preprocesses and parses the design's own files as one
+// compilation unit for macros, as compilers do with the files of one command
+// line: each file starts from the definitions the one before it left (LRM
+// 3.12.1), so preprocessing is in order. Each file is parsed as soon as it is
+// preprocessed, in parallel with the rest.
+func parseUnit(files []string, res includeResolver, macros map[string]string) []parsedFile {
+	out := make([]parsedFile, len(files))
+	type job struct {
+		i   int
+		pre preprocessor.Result
+	}
+	workers := min(runtime.GOMAXPROCS(0), len(files))
+	jobs := make(chan job, workers)
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Go(func() {
+			for j := range jobs {
+				out[j.i] = parseTokens(files[j.i], j.pre)
+			}
+		})
+	}
+	var carried *preprocessor.Macros // nil until the first file: -D applies
+	i := 0
+	for next := range readAhead(files, 4*workers) {
+		path, src := files[i], <-next
+		if src.err != nil {
+			out[i] = parsedFile{path: path, err: src.err}
+			i++
+			continue
+		}
+		pre := preprocessor.PreprocessDetailed(path, string(src.data), res,
+			preprocessor.Options{InitialMacros: macros, Macros: carried})
+		carried = pre.Macros
+		jobs <- job{i, pre}
+		i++
+	}
+	close(jobs)
+	wg.Wait()
+	return out
+}
+
+type source struct {
+	data []byte
+	err  error
+}
+
+// readAhead reads files concurrently, about n at a time, and delivers them in
+// order: preprocessing a unit cannot be parallel, but reading its files can,
+// and for a design of many small files that is much of the time.
+func readAhead(files []string, n int) <-chan chan source {
+	out := make(chan chan source, n)
+	go func() {
+		defer close(out)
+		for _, path := range files {
+			next := make(chan source, 1)
+			out <- next // blocks while n files are waiting to be used
+			go func() {
+				data, err := os.ReadFile(path)
+				next <- source{data, err}
+			}()
+		}
+	}()
+	return out
+}
+
+// parseFiles reads, preprocesses and parses library files in parallel,
+// returning one result per file in the same order. Each is preprocessed on its
+// own: a library's macros and the design's do not reach each other.
 func parseFiles(files []string, res includeResolver, macros map[string]string) []parsedFile {
 	out := make([]parsedFile, len(files))
 	var wg sync.WaitGroup
@@ -333,6 +398,11 @@ func parseFile(path string, res includeResolver, macros map[string]string) parse
 	}
 	pre := preprocessor.PreprocessDetailed(path, string(data), res,
 		preprocessor.Options{InitialMacros: macros})
+	return parseTokens(path, pre)
+}
+
+// parseTokens parses one preprocessed file.
+func parseTokens(path string, pre preprocessor.Result) parsedFile {
 	file, perrs := parser.Parse(path, pre.Tokens)
 	var set diag.Set
 	set.AddAll(diag.FromPreprocessor(pre.Errors))
