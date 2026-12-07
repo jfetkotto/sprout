@@ -163,6 +163,12 @@ func (b *svgWriter) pin(x, y float64, name string, obj, pin int) {
 	}
 }
 
+// twoWay marks a pin that carries signals both ways with a diamond where its
+// wire arrives, at the left edge.
+func (b *svgWriter) twoWay(x, y float64) {
+	b.path("port-shape two-way", fmt.Sprintf("M%s %sl5 -4l5 4l-5 4z", num(x-5), num(y)))
+}
+
 // Font sizes, in pixels: the page draws them in a monospace font, whose
 // characters are about 0.6 of the size wide.
 const (
@@ -341,6 +347,9 @@ func vecBox(cl *hier.Cell) *node {
 		}
 		b.text((x0+x1)/2, mid(y+2)+4, label, "label", "middle")
 		for i := range cl.In {
+			if cl.In[i].Interface {
+				b.twoWay(x0, mid(y+n.in[i].dy))
+			}
 			b.pin(x0, mid(y+n.in[i].dy), cl.In[i].Name, obj, i+1)
 		}
 		for i := range cl.Out {
@@ -422,6 +431,9 @@ func vecCloud(cl *hier.Cell) *node {
 		b.path("cloud", cloudPath(x0, yt, x1, yb))
 		b.text((x0+x1)/2, mid(y+1)+2, cl.Name, "name", "middle")
 		for i := range cl.In {
+			if cl.In[i].Interface {
+				b.twoWay(x0, mid(y+n.in[i].dy))
+			}
 			b.pin(x0, mid(y+n.in[i].dy), cl.In[i].Name, obj, i+1)
 		}
 		for i := range cl.Out {

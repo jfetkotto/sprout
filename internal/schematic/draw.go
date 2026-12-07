@@ -699,7 +699,11 @@ func boxNode(cl *hier.Cell) *node {
 			yy := y + 2 + r
 			c.text(x, yy, bd.v+strings.Repeat(" ", w-2)+bd.v, Box, obj)
 			if r < len(cl.In) {
-				c.set(x, yy, bd.pinL, Box, obj)
+				edge := bd.pinL
+				if cl.In[r].Interface {
+					edge = twoWayPin
+				}
+				c.set(x, yy, edge, Box, obj)
 				c.text(x+1, yy, cl.In[r].Name, PinName, obj)
 			}
 			if r < len(cl.Out) {
@@ -711,6 +715,10 @@ func boxNode(cl *hier.Cell) *node {
 	}
 	return n
 }
+
+// twoWayPin marks where a wire meets a pin that carries signals both ways, on
+// an interface, as an inout port is marked.
+const twoWayPin = '◆'
 
 // border is the set of glyphs a box is drawn with. The border, not colour,
 // tells a library cell or a black box from the design's own RTL, since
@@ -824,6 +832,9 @@ func cloudNode(cl *hier.Cell) *node {
 		for r := range rows {
 			yy := y + 2 + r
 			if r < len(cl.In) {
+				if cl.In[r].Interface {
+					c.set(x, yy, twoWayPin, Cloud, obj)
+				}
 				c.text(x+1, yy, cl.In[r].Name, PinName, obj)
 			}
 			if r < len(cl.Out) {

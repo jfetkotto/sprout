@@ -178,6 +178,11 @@ per clocked process that does more than copy a signal, named `always_ff
 logic`, for the logic inside it that computes its flip-flops' `D` inputs. Signals flow from left to right, and wires run between the columns;
 feedback through a register loops back along the bottom.
 
+An interface carries signals both ways, so a connection to one is not given a
+direction: the instances, blocks and logic that use it are all drawn on its
+right, with a `◆` where its wire arrives. A generate block or process that
+only reads an interface, or only drives it, is drawn as for any signal.
+
 A clock or reset that is a bit or member of a signal (`posedge ck[CPU]`,
 `posedge bus.ck`) is wired to that signal, and the info pane and register list
 give the part, with constant indexes evaluated: `ck[1]`, `bus.ck`.

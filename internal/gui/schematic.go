@@ -197,13 +197,6 @@ func (s *schematics) get(n *hier.Node, cloud int) *schematicJSON {
 		if i, ok := cellOf[c]; ok {
 			j.Cell = i
 		}
-		names := func(ps []hier.Pin) string {
-			var s []string
-			for _, p := range ps {
-				s = append(s, p.Nets...)
-			}
-			return strings.Join(s, ", ")
-		}
 		add := func(k, v string) {
 			if v != "" {
 				j.Info = append(j.Info, [2]string{k, v})
@@ -235,8 +228,8 @@ func (s *schematics) get(n *hier.Node, cloud int) *schematicJSON {
 		case hier.CellLogic:
 			j.Kind = "logic"
 			add("kind", "logic")
-			add("reads", names(c.In))
-			add("drives", names(c.Out))
+			add("reads", strings.Join(c.Reads(), ", "))
+			add("drives", strings.Join(c.Drives(), ", "))
 			j.Info = append(j.Info, at(c.Line)...)
 			j.Source = s.source(n, c)
 		case hier.CellGate:
