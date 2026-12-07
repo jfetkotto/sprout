@@ -23,6 +23,8 @@ type picker struct {
 	items  []hier.Item // of the one schematic
 
 	query string
+	// note says what the query's filters leave, or what is wrong with one.
+	note string
 	// found is the best of what the query matches, total how many do.
 	found   []hier.Item
 	total   int
@@ -117,7 +119,12 @@ func (m *Model) rank() {
 	if p.design {
 		items = m.index.Items()
 	}
-	p.found, p.total = hier.Rank(items, p.query, pickLimit)
+	q, bad := hier.ParseQuery(p.query, m.exclude)
+	p.note = q.Showing()
+	if bad != "" {
+		p.note = bad
+	}
+	p.found, p.total = hier.Rank(items, q, pickLimit)
 	p.ranked = time.Now()
 	p.sel = min(p.sel, max(len(p.found)-1, 0))
 }
@@ -268,7 +275,10 @@ func (m *Model) pickerBox() string {
 	} else {
 		count += fmt.Sprintf("/%d", len(p.items))
 	}
-	prompt := fit("> "+p.query+"█", max(w-len(count)-1, 1)) + " " + m.st.label.Render(count)
+	if p.note != "" {
+		count = ansi.Truncate(p.note, max(w/2, 1), "…") + "  " + count
+	}
+	prompt := fit("> "+p.query+"█", max(w-ansi.StringWidth(count)-1, 1)) + " " + m.st.label.Render(count)
 	lines := []string{fit(prompt, w), m.st.border.Render(strings.Repeat("─", w))}
 
 	p.top = min(max(p.top, p.sel-rows+1), p.sel)

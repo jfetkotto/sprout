@@ -142,13 +142,23 @@ func newHandler(opts Options, loopbackOnly bool) http.Handler {
 	// drawing of that node's schematic.
 	mux.HandleFunc("GET /api/search", func(w http.ResponseWriter, r *http.Request) {
 		v := r.URL.Query()
-		q := hier.Query{Text: v.Get("q"), Literal: v.Get("literal") == "1"}
+		// A literal query is a name, as * and # search for, with no filters.
+		q, bad := hier.Query{Text: v.Get("q"), Literal: true}, ""
+		if v.Get("literal") != "1" {
+			q, bad = hier.ParseQuery(v.Get("q"), opts.Exclude)
+		}
+		if bad != "" {
+			q = hier.Query{} // matches nothing
+		}
 		if !v.Has("node") {
-			found := t.Find(q.NodeMatcher())
-			if found == nil {
-				found = []int{}
+			out := searchJSON[int]{Matches: t.Find(q.NodeMatcher()), Problem: bad}
+			if out.Matches == nil {
+				out.Matches = []int{}
 			}
-			writeJSON(w, r, found)
+			if bad == "" && !q.WantsNodes() {
+				out.Problem = "Not found: " + hier.NoNodes
+			}
+			writeJSON(w, r, out)
 			return
 		}
 		i, err := strconv.Atoi(v.Get("node"))
@@ -168,14 +178,14 @@ func newHandler(opts Options, loopbackOnly bool) http.Handler {
 			http.Error(w, "no such logic", http.StatusNotFound)
 			return
 		}
-		writeJSON(w, r, found)
+		writeJSON(w, r, searchJSON[matchJSON]{Matches: found, Problem: bad})
 	})
 	// A picker's query: across the design, or with node (and cloud), among
 	// what that node's schematic shows.
 	mux.HandleFunc("GET /api/find", func(w http.ResponseWriter, r *http.Request) {
 		v := r.URL.Query()
 		if !v.Has("node") {
-			writeJSON(w, r, schs.findAll(t, v.Get("q")))
+			writeJSON(w, r, schs.findAll(t, v.Get("q"), opts.Exclude))
 			return
 		}
 		i, err := strconv.Atoi(v.Get("node"))
@@ -190,7 +200,7 @@ func newHandler(opts Options, loopbackOnly bool) http.Handler {
 				return
 			}
 		}
-		found, ok := schs.find(t.All[i], cloud, v.Get("q"))
+		found, ok := schs.find(t.All[i], cloud, v.Get("q"), opts.Exclude)
 		if !ok {
 			http.Error(w, "no such logic", http.StatusNotFound)
 			return

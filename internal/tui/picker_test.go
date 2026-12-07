@@ -6,6 +6,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/jfetkotto/sprout/internal/hier"
 )
 
 // pick opens a picker from the menu, types query, and lets the design index
@@ -165,5 +167,59 @@ func TestPickerBox(t *testing.T) {
 	m.Update(tea.MouseClickMsg{X: 0, Y: 0, Button: tea.MouseLeft})
 	if m.picker != nil {
 		t.Error("a click outside left the picker open")
+	}
+}
+
+func TestSearchFilters(t *testing.T) {
+	m := schModel(t, 120, 40)
+	pick(t, m, "s", "+port limit")
+	if m.picker.total != 1 || m.picker.found[0].Kind != hier.ItemPort {
+		t.Errorf("+port limit: %v", m.picker.found)
+	}
+	if text := strings.Join(screen(m), "\n"); !strings.Contains(text, "only port") {
+		t.Errorf("picker does not say what it shows:\n%s", text)
+	}
+	keys(m, "<ctrl+u>-p ")
+	if text := strings.Join(screen(m), "\n"); !strings.Contains(text, "-p: port or pin?") || m.picker.total == 0 {
+		t.Errorf("ambiguous filter, %d found:\n%s", m.picker.total, text)
+	}
+	keys(m, "<esc>")
+
+	// In the schematic, / honours them.
+	keys(m, "/+net limit<enter>")
+	if netShown(m) != "limit" || m.sch.sel >= 0 {
+		t.Errorf("/+net limit: on %q, net %q", selectedName(m), netShown(m))
+	}
+	keys(m, "<esc>/+pin y<enter>")
+	if selectedName(m) != "u_buf" || m.sch.pin >= 0 {
+		t.Errorf("/+pin y: on %q pin %d, %s", selectedName(m), m.sch.pin, m.msg)
+	}
+	keys(m, "<esc>/-p limit<enter>")
+	if m.msg != "-p: port or pin?" {
+		t.Errorf("/-p: %q", m.msg)
+	}
+	// The hierarchy has no nets.
+	keys(m, "gh/+net limit<enter>")
+	if !strings.Contains(m.msg, "space S") {
+		t.Errorf("/+net in the hierarchy: %q", m.msg)
+	}
+	// What the settings leave out, a + brings back.
+	pins, _ := hier.KindsNamed([]string{"pin"})
+	m.exclude = pins
+	pick(t, m, "s", "u_buf")
+	for _, it := range m.picker.found {
+		if it.Kind == hier.ItemPin {
+			t.Fatalf("excluded pin listed: %s", it.Path())
+		}
+	}
+	keys(m, "<ctrl+u>+all u_buf")
+	n := 0
+	for _, it := range m.picker.found {
+		if it.Kind == hier.ItemPin {
+			n++
+		}
+	}
+	if n == 0 {
+		t.Error("+all left the pins out")
 	}
 }

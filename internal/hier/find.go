@@ -69,15 +69,19 @@ func (i Item) Path() string {
 	return i.Label()
 }
 
-func nodeItem(n *Node) Item {
-	it := Item{Kind: ItemInstance, Node: n, Name: n.Name, Of: n.Module}
+// ItemKind is the sort of item the node is: an instance, interface or block.
+func (n *Node) ItemKind() ItemKind {
 	switch {
 	case n.Kind == Block:
-		it.Kind = ItemBlock
+		return ItemBlock
 	case n.DefKind == "interface":
-		it.Kind = ItemInterface
+		return ItemInterface
 	}
-	return it
+	return ItemInstance
+}
+
+func nodeItem(n *Node) Item {
+	return Item{Kind: n.ItemKind(), Node: n, Name: n.Name, Of: n.Module}
 }
 
 // signals appends the ports, nets, registers and pins of node n's schematic,
@@ -193,20 +197,23 @@ func better(a, b scored) int {
 	return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(a.at, b.at))
 }
 
-// Rank finds a picker's query among items: the best of them, at most limit,
-// and how many matched in all. Plain text matches fuzzily, its letters in
+// Rank finds a picker's query among items of the kinds it wants: the best of
+// them, at most limit, and how many matched in all. Plain text matches fuzzily, its letters in
 // order but not necessarily together; a query with a patternRunes character
-// matches as TextMatcher does, in the order of items. An empty query matches
+// matches as TextMatcher does, in the order of items. An empty text matches
 // everything.
-func Rank(items []Item, query string, limit int) (best []Item, total int) {
-	if query == "" {
+func Rank(items []Item, q Query, limit int) (best []Item, total int) {
+	if q.Text == "" && q.Without == 0 {
 		return items[:min(limit, len(items))], len(items)
 	}
 	var score func(Item) (int, bool)
-	if strings.ContainsAny(query, patternRunes) {
-		score = patternScore(query)
-	} else {
-		score = fuzzyScore(query)
+	switch {
+	case q.Text == "":
+		score = func(Item) (int, bool) { return 0, true }
+	case strings.ContainsAny(q.Text, patternRunes):
+		score = patternScore(q.Text)
+	default:
+		score = fuzzyScore(q.Text)
 	}
 	// A large design takes long enough to be worth every processor.
 	parts := runtime.GOMAXPROCS(0)
@@ -220,6 +227,9 @@ func Rank(items []Item, query string, limit int) (best []Item, total int) {
 		wg.Go(func() {
 			var top []scored
 			for i := len(items) * p / parts; i < len(items)*(p+1)/parts; i++ {
+				if !q.Wants(items[i].Kind) {
+					continue
+				}
 				s, ok := score(items[i])
 				if !ok {
 					continue

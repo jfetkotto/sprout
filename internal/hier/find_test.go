@@ -54,7 +54,7 @@ func TestRank(t *testing.T) {
 	x := NewIndex(tr)
 	x.Step(time.Minute)
 	first := func(q string) string {
-		best, _ := Rank(x.Items(), q, 10)
+		best, _ := Rank(x.Items(), Query{Text: q}, 10)
 		if len(best) == 0 {
 			return ""
 		}
@@ -77,12 +77,12 @@ func TestRank(t *testing.T) {
 		`u_buf\.a$`: "port sch_top.u_buf.a",
 		"g[0].u":    "instance sch_top.g[0].u",
 	} {
-		best, _ := Rank(x.Items(), query, 100)
+		best, _ := Rank(x.Items(), Query{Text: query}, 100)
 		if !slices.Contains(describe(best), want) {
 			t.Errorf("%q found %v, want %q among them", query, describe(best), want)
 		}
 	}
-	best, total := Rank(x.Items(), "", 3)
+	best, total := Rank(x.Items(), Query{Text: ""}, 3)
 	if len(best) != 3 || total != len(x.Items()) {
 		t.Errorf("empty query: %d of %d", len(best), total)
 	}
@@ -91,8 +91,8 @@ func TestRank(t *testing.T) {
 	for len(many) < 25000 {
 		many = append(many, x.Items()...)
 	}
-	small, n := Rank(x.Items(), "count", 5)
-	big, m := Rank(many, "count", 5)
+	small, n := Rank(x.Items(), Query{Text: "count"}, 5)
+	big, m := Rank(many, Query{Text: "count"}, 5)
 	if describe(big[:1])[0] != describe(small[:1])[0] || m != n*len(many)/len(x.Items()) {
 		t.Errorf("split: %v (%d), whole: %v (%d)", describe(big), m, describe(small), n)
 	}

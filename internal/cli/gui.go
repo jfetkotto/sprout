@@ -59,7 +59,7 @@ func Gui(args []string, stdout, stderr io.Writer) int {
 	took := time.Since(start)
 	fmt.Fprintln(stdout, summary(tree, res, took))
 
-	opts := gui.Options{Tree: tree, Result: res, Took: took, Theme: cfg.Theme, Addr: s.Addr}
+	opts := gui.Options{Tree: tree, Result: res, Took: took, Theme: cfg.Theme, Exclude: cfg.Search.Excluded(), Addr: s.Addr}
 	if !s.NoOpen {
 		opts.Open = openBrowser
 	}

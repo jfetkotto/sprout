@@ -13,6 +13,8 @@ import (
 	"strconv"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/jfetkotto/sprout/internal/hier"
 )
 
 // Theme holds the colours of the browser. Each is "#rrggbb", "#rgb" or an
@@ -74,11 +76,25 @@ type Loading struct {
 	Colours SceneColours `yaml:"colours"`
 }
 
+// Search sets up the searches: / and ?, space s and space S.
+type Search struct {
+	// Exclude lists kinds of thing searches leave out: instance, interface,
+	// block, port, net, register or pin. A + filter in a query overrides it.
+	Exclude []string `yaml:"exclude"`
+}
+
+// Excluded is the kinds Exclude names; Load has checked them.
+func (s Search) Excluded() hier.Kinds {
+	k, _ := hier.KindsNamed(s.Exclude)
+	return k
+}
+
 // Config is the whole configuration file.
 type Config struct {
 	Theme   Theme   `yaml:"theme"`
 	Layout  Layout  `yaml:"layout"`
 	Loading Loading `yaml:"loading"`
+	Search  Search  `yaml:"search"`
 }
 
 // Default returns the built-in settings, used for anything the file leaves
@@ -99,7 +115,7 @@ func Default() Config {
 		Label:      "#7f849c",
 		Error:      "#f38ba8",
 		Warning:    "#fab387",
-	}, Layout: Layout{ShowInfo: true}, Loading: Loading{Colours: SceneColours{
+	}, Search: Search{Exclude: []string{}}, Layout: Layout{ShowInfo: true}, Loading: Loading{Colours: SceneColours{
 		TreeTrunk:  "#a87f5f",
 		TreeLeaf:   "#a6e3a1",
 		TreeShade:  "#5e9e63",
@@ -152,6 +168,9 @@ func Load(path string, required bool) (Config, error) {
 	}
 	if cfg.Layout.InfoWidth < 0 {
 		return Default(), fmt.Errorf("%s: layout.info_width: %d is negative (0 sizes the pane automatically)", path, cfg.Layout.InfoWidth)
+	}
+	if _, err := hier.KindsNamed(cfg.Search.Exclude); err != nil {
+		return Default(), fmt.Errorf("%s: search.exclude: %w", path, err)
 	}
 	if err := cfg.Theme.validate(); err != nil {
 		return Default(), fmt.Errorf("%s: %w", path, err)

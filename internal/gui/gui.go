@@ -22,6 +22,8 @@ type Options struct {
 	// Took is how long the design took to load.
 	Took  time.Duration
 	Theme config.Theme
+	// Exclude is what the settings leave out of searches.
+	Exclude hier.Kinds
 	// Addr is the host:port to listen on; empty means a free port on the
 	// loopback interface.
 	Addr string

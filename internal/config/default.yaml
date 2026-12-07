@@ -33,3 +33,7 @@ loading:
 layout:
   info_width: 0           # starting width of the info pane; 0 sizes it from the terminal
   show_info: true         # false starts with the info pane hidden (i shows it)
+
+search:
+  exclude: []             # kinds searches leave out, e.g. [pin]: instance, interface,
+                          # block, port, net, register, pin

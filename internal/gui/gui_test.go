@@ -93,16 +93,21 @@ func TestNode(t *testing.T) {
 func TestSearch(t *testing.T) {
 	h := newHandler(options(t), true)
 	var found []int
-	get(t, h, "/api/search?q=leaf", &found)
+	search := func(url string) {
+		var out searchJSON[int]
+		get(t, h, url, &out)
+		found = out.Matches
+	}
+	search("/api/search?q=leaf")
 	if !slices.Equal(found, []int{2, 4, 6, 7}) {
 		// The three u_leaf, and u_fast by its module.
 		t.Errorf("leaf = %v", found)
 	}
-	get(t, h, "/api/search?q=g%5B1%5D.u", &found)
+	search("/api/search?q=g%5B1%5D.u")
 	if !slices.Equal(found, []int{4}) {
 		t.Errorf("g[1].u = %v", found)
 	}
-	get(t, h, "/api/search?q=", &found)
+	search("/api/search?q=")
 	if found == nil || len(found) != 0 {
 		t.Errorf("empty query = %v, want []", found)
 	}
@@ -378,21 +383,26 @@ func TestBlackBoxes(t *testing.T) {
 
 func TestSearchPatternAndDrawing(t *testing.T) {
 	h := newHandler(options(t), true)
-	var nodes []int
+	var nodes searchJSON[int]
 	get(t, h, "/api/search?q=%5Eu_f.*t%24", &nodes) // ^u_f.*t$
-	if len(nodes) != 1 {
-		t.Errorf("pattern found %v", nodes)
+	if len(nodes.Matches) != 1 {
+		t.Errorf("pattern found %v", nodes.Matches)
 	}
 	get(t, h, "/api/search?q=%5Eu_f.*t%24&literal=1", &nodes)
-	if len(nodes) != 0 {
-		t.Errorf("literal found %v", nodes)
+	if len(nodes.Matches) != 0 {
+		t.Errorf("literal found %v", nodes.Matches)
 	}
 	var found []matchJSON
-	get(t, h, "/api/search?q=u_fast&node=0&cloud=-1", &found)
+	search := func(url string) {
+		var out searchJSON[matchJSON]
+		get(t, h, url, &out)
+		found = out.Matches
+	}
+	search("/api/search?q=u_fast&node=0&cloud=-1")
 	if len(found) != 1 || found[0].Obj < 0 || found[0].Net != -1 {
 		t.Errorf("drawing search found %+v", found)
 	}
-	get(t, h, "/api/search?q=u_fast&node=1&cloud=-1", &found)
+	search("/api/search?q=u_fast&node=1&cloud=-1")
 	if len(found) != 0 {
 		t.Errorf("another drawing found %+v", found)
 	}
@@ -429,6 +439,46 @@ func TestFind(t *testing.T) {
 	for _, bad := range []string{"/api/find?node=999", "/api/find?node=0&cloud=999"} {
 		if code := get(t, h, bad, nil); code != http.StatusNotFound {
 			t.Errorf("%s: status %d", bad, code)
+		}
+	}
+}
+
+func TestSearchFilters(t *testing.T) {
+	opts := options(t)
+	opts.Exclude, _ = hier.KindsNamed([]string{"instance"})
+	h := newHandler(opts, true)
+	var nodes searchJSON[int]
+	// %2B is "+".
+	get(t, h, "/api/search?q=u_fast", &nodes)
+	if len(nodes.Matches) != 0 {
+		t.Errorf("excluded instances found: %v", nodes.Matches)
+	}
+	get(t, h, "/api/search?q=%2Binstance+u_fast", &nodes)
+	if len(nodes.Matches) != 1 {
+		t.Errorf("+instance: %+v", nodes)
+	}
+	get(t, h, "/api/search?q=%2Bnet+u_fast", &nodes)
+	if len(nodes.Matches) != 0 || nodes.Problem != "Not found: "+hier.NoNodes {
+		t.Errorf("+net: %+v", nodes)
+	}
+	var drawn searchJSON[matchJSON]
+	get(t, h, "/api/search?q=-p+u_fast&node=0&cloud=-1", &drawn)
+	if len(drawn.Matches) != 0 || drawn.Problem != "-p: port or pin?" {
+		t.Errorf("-p: %+v", drawn)
+	}
+	var f foundJSON
+	for range 100 { // until the design has all been read
+		get(t, h, "/api/find?q=%2Binstance", &f)
+		if f.Indexed == f.Nodes {
+			break
+		}
+	}
+	if f.Note != "only instance" || f.Total == 0 || f.Total >= f.Of {
+		t.Errorf("picker +instance: %+v", f)
+	}
+	for _, it := range f.Items {
+		if it.Kind != "instance" {
+			t.Errorf("+instance listed %+v", it)
 		}
 	}
 }

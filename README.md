@@ -148,6 +148,26 @@ letters in order but not necessarily together (`ucpalu`); a query with any of
 `* + ? ^ $ | ( ) [ ] { } \` is a regular expression, matched as `/` matches
 it.
 
+Every search, in the pickers and with `/` and `?`, can be limited to some
+kinds of thing with filters at the front of the query: `instance`,
+`interface`, `block`, `port`, `net`, `register` and `pin`, or any start of one
+that means only one (`-pi`, `+reg`).
+
+| Query | Finds |
+|---|---|
+| `-pin -net clk` | `clk` in everything but pins and nets |
+| `+port +net clk` | `clk` in ports and nets only |
+| `+net` | every net |
+| `+all clk` | everything, whatever the settings exclude |
+
+With any `+`, only those kinds are searched; each `-` takes one away. The
+first word that is not a filter, and all after it, is searched for as written,
+so a pattern keeps its `+` and `-` (`g[0-9]`, `u_+alu`). A filter that could
+mean two kinds (`-p`) is reported and filters nothing. In the schematic,
+`+pin` also finds pins by name alone, and any `+` passes over unnamed logic.
+The hierarchy holds only instances, interfaces and blocks. `search.exclude` in
+the settings leaves kinds out of every search; `*` and `#` ignore both.
+
 A search looks through the whole tree, not only the open part, and opens
 whatever it needs to show a match. It matches instance names and module
 names; a query with a `.` matches full hierarchical paths instead
@@ -310,7 +330,7 @@ so other web sites cannot read the design through your browser.
 ## Configuration
 
 `~/.config/sprout/config.yaml` (or `$XDG_CONFIG_HOME/sprout/config.yaml`) sets
-the colours and the starting layout. `sprout init` writes it with every
+the colours, the starting layout and what searches leave out. `sprout init` writes it with every
 default spelt out, ready to edit; it leaves an existing file alone unless
 given `--force`, and `--config file` writes somewhere else. Every key is
 optional; these are the defaults:
@@ -347,6 +367,10 @@ loading:
 layout:
   info_width: 0           # starting width of the info pane; 0 sizes it from the terminal
   show_info: true         # false starts with the info pane hidden (i shows it)
+
+search:
+  exclude: []             # kinds searches leave out, e.g. [pin]: instance, interface,
+                          # block, port, net, register, pin
 ```
 
 `theme` colours the browser; the loading scene has its own colours under
