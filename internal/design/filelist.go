@@ -33,6 +33,8 @@ type Filelist struct {
 	IncludeDirs []string
 	// Defines are "NAME" or "NAME=VALUE", in the order they were read.
 	Defines []string
+	// SingleUnit is set by "-mfcu": the files are one compilation unit.
+	SingleUnit bool
 }
 
 // Source is a path and where a file list names it.
@@ -149,6 +151,8 @@ func readListInto(path string, out *Filelist, active map[string]bool, depth int,
 			out.Libs = append(out.Libs, at(relTo(strings.TrimSpace(line[3:]))))
 		case strings.HasPrefix(line, "-y "):
 			out.LibDirs = append(out.LibDirs, at(relTo(strings.TrimSpace(line[3:]))))
+		case line == "-mfcu":
+			out.SingleUnit = true
 		case strings.HasPrefix(line, "+") || strings.HasPrefix(line, "-"):
 			// A simulator option with no meaning here.
 		case lib:

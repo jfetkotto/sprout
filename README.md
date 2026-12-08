@@ -21,6 +21,7 @@ sprout -f filelists/soc.f --top soc_top
 | `-f`, `--filelist list` | read a file list: sources, nested `-f` lists, `+incdir+` and `+define+`; paths are relative to the list (repeatable) |
 | `--top module` | elaborate this module as a root (repeatable); by default every module nothing instantiates |
 | `-l`, `--lib list` | read a library list: models of the cells the design uses; a file it names that is missing is a warning, not an error (repeatable) |
+| `--mfcu` | compile the files as one compilation unit, so a declaration or `import` outside any module is seen by the files after it; `-mfcu` in a file list does the same |
 | `--max-steps n` | the constant-evaluation step budget of one parameter, override or generate condition (default: svparse's, ten million); raise it for a design whose constant functions are heavy |
 | `--lib-dir dir` | a library directory: a module the design uses but does not define is read from `dir/<module>.v` (or `.sv`, `.vhd`, `.vhdl`) (repeatable); `-y dir` in a file list |
 | `-I dir` | add an include directory (repeatable) |
@@ -60,6 +61,7 @@ elaborated; the status bar counts errors (`E`) and warnings (`W`).
 | `-y dir` | a library directory, searched by module name (`--lib-dir` on the command line) |
 | `+libext+.v+.sv` | the extensions tried in library directories (default `.v`, `.sv`, none, `.vhd`, then `.vhdl`) |
 | `+incdir+dir`, `+define+NAME=value` | include directories and macros |
+| `-mfcu` | the files are one compilation unit (`--mfcu` on the command line) |
 | `// comment`, `# comment` | ignored |
 
 Paths are relative to the list, and `$VAR` is expanded. Other `+` and `-`

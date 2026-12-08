@@ -67,3 +67,15 @@ func TestParseMaxSteps(t *testing.T) {
 		t.Error("a negative budget was accepted")
 	}
 }
+
+func TestParseSingleUnit(t *testing.T) {
+	for _, gui := range []bool{false, true} {
+		s, err := parse("sprout", []string{"--mfcu", "a.sv"}, io.Discard, gui)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !s.Design.SingleUnit {
+			t.Errorf("gui %v: SingleUnit is not set", gui)
+		}
+	}
+}

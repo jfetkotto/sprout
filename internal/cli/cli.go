@@ -35,6 +35,8 @@ Flags:
   --max-steps n        constant-evaluation step budget of one parameter
                        (default: svparse's, ten million); raise it for a
                        design with heavy constant functions
+  --mfcu               compile the files as one compilation unit, as a
+                       simulator's -mfcu does; a file list's -mfcu sets it
   -I dir               add an include directory (repeatable)
   -D name[=value]      define a macro (repeatable)
   --config file        settings file (default: ~/.config/sprout/config.yaml)
@@ -87,6 +89,7 @@ func parse(name string, args []string, stderr io.Writer, gui bool) (*Settings, e
 	fs.Var(&defs, "D", "")
 	cfgPath := fs.String("config", "", "")
 	maxSteps := fs.Int("max-steps", 0, "")
+	mfcu := fs.Bool("mfcu", false, "")
 	var addr string
 	var noOpen bool
 	if gui {
@@ -106,6 +109,7 @@ func parse(name string, args []string, stderr io.Writer, gui bool) (*Settings, e
 			Defines:     defs,
 			Tops:        tops,
 			MaxSteps:    *maxSteps,
+			SingleUnit:  *mfcu,
 		},
 		ConfigPath: *cfgPath,
 		Addr:       addr,

@@ -42,6 +42,11 @@ type Options struct {
 	// MaxSteps is the constant-evaluation step budget of one parameter,
 	// override or generate condition. Zero means svparse's default.
 	MaxSteps int
+	// SingleUnit compiles every file as one compilation unit, as a
+	// simulator's -mfcu does (LRM 3.12.1): a declaration or import outside
+	// any module is seen by the files after it. A file list's "-mfcu" sets
+	// it too.
+	SingleUnit bool
 }
 
 // Result is a loaded, elaborated design.
@@ -122,6 +127,7 @@ func Load(ctx context.Context, opts Options) (*Result, error) {
 	var (
 		files, incdirs, defines, exts []string
 		strict, loose, dirs           []Source
+		singleUnit                    = opts.SingleUnit
 		set                           diag.Set
 	)
 	incdirs = append(incdirs, opts.IncludeDirs...)
@@ -142,6 +148,7 @@ func Load(ctx context.Context, opts Options) (*Result, error) {
 		}
 		add(l)
 		strict = append(strict, l.Libs...)
+		singleUnit = singleUnit || l.SingleUnit
 	}
 	files = append(files, opts.Files...)
 	for _, fl := range opts.Libs {
@@ -240,7 +247,7 @@ func Load(ctx context.Context, opts Options) (*Result, error) {
 		}
 	}
 
-	comp := sema.NewCompilation(sema.Options{})
+	comp := sema.NewCompilation(sema.Options{SingleUnit: singleUnit})
 	for _, p := range parsed {
 		if p.err != nil {
 			return nil, p.err
