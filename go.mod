@@ -8,7 +8,7 @@ require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4
 	github.com/charmbracelet/x/ansi v0.12.0
 	github.com/charmbracelet/x/term v0.2.2
-	github.com/jfetkotto/svparse/v2 v2.0.0-alpha.25
+	github.com/jfetkotto/svparse/v2 v2.0.0-alpha.26
 	go.yaml.in/yaml/v3 v3.0.6
 )
 
