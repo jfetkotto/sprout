@@ -407,7 +407,7 @@ func (m *Model) statusLine() string {
 		if m.searchDir < 0 {
 			prefix = "?"
 		}
-		return st.Render(fit(prefix+m.input+"█", m.width))
+		return m.input.render(st, prefix, m.width)
 	}
 
 	var left string

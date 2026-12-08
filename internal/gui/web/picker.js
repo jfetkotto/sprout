@@ -15,7 +15,7 @@ function openPicker(design) {
     if (node < 0) return;
     if (isBlackBox(node)) return sayBlackBox(node);
   }
-  P = { design, node, cloud, query: "", found: null, sel: 0, top: 0, asked: 0 };
+  P = { design, node, cloud, query: newLine(), found: null, sel: 0, top: 0, asked: 0 };
   return pickerFetch();
 }
 
@@ -24,7 +24,7 @@ function openPicker(design) {
 async function pickerFetch() {
   const p = P, asked = ++p.asked;
   const where = p.design ? "" : `&node=${p.node}&cloud=${p.cloud}`;
-  const found = await getJSON("api/find?q=" + encodeURIComponent(p.query) + where);
+  const found = await getJSON("api/find?q=" + encodeURIComponent(lineText(p.query)) + where);
   if (P !== p || p.asked !== asked) return;
   p.found = found;
   p.sel = Math.max(Math.min(p.sel, found.items.length - 1), 0);
@@ -39,7 +39,7 @@ const pickerRows = () => Math.max(Math.floor((window.innerHeight * 0.8) / rowH) 
 function pickerKey(e, k) {
   const p = P, n = p.found ? p.found.items.length : 0;
   const page = Math.max(pickerRows() - 1, 1);
-  const query = p.query;
+  const query = lineText(p.query);
   switch (k) {
     case "esc": case "ctrl+[": P = null; return;
     case "enter":
@@ -52,13 +52,9 @@ function pickerKey(e, k) {
     case "pgdown": p.sel = Math.max(Math.min(p.sel + page, n - 1), 0); return;
     case "home": p.sel = 0; return;
     case "end": p.sel = Math.max(n - 1, 0); return;
-    case "backspace": case "ctrl+h": p.query = [...p.query].slice(0, -1).join(""); break;
-    case "ctrl+u": p.query = ""; break;
-    case "ctrl+w": p.query = trimWord(p.query); break;
-    default:
-      if (e.key.length === 1 && !e.ctrlKey) p.query += e.key;
+    default: editLine(p.query, e, k);
   }
-  if (p.query !== query) {
+  if (lineText(p.query) !== query) {
     p.sel = 0;
     p.top = 0;
     return pickerFetch();
@@ -112,8 +108,9 @@ function renderPicker() {
   let count = f ? `${f.total}/${f.of}` : "";
   if (f && f.note) count = `${f.note}  ${count}`;
   if (f && f.indexed < f.nodes) count += `  indexing ${Math.floor((f.indexed * 100) / f.nodes)}%`;
-  $("picker-query").textContent = "> " + P.query + "█";
   $("picker-count").textContent = count;
+  // After the count, which takes its room from the query.
+  drawLine($("picker-query"), "> ", P.query);
   const rows = pickerRows(), items = f ? f.items : [];
   P.top = Math.min(Math.max(P.top, P.sel - rows + 1), P.sel);
   const shown = items.slice(P.top, P.top + rows);

@@ -84,7 +84,8 @@ type Model struct {
 
 	// Search.
 	searching bool
-	input     string
+	input     promptLine
+	searches  history
 	searchDir int // +1 for "/", -1 for "?"
 	query     string
 	literal   bool  // the query is a name (* and #), not a pattern
@@ -352,13 +353,4 @@ func (m *Model) setAll(open bool) {
 
 func (m *Model) say(s string, isErr bool) {
 	m.msg, m.msgError = s, isErr
-}
-
-// trimRune drops the last character of s.
-func trimRune(s string) string {
-	r := []rune(s)
-	if len(r) == 0 {
-		return s
-	}
-	return string(r[:len(r)-1])
 }

@@ -202,8 +202,23 @@ a name matches if it holds the query as written or the expression matches it,
 so `^u_.*alu$` works and `g[0]` still finds `g[0]`. A dot repeated, as in
 `.*`, does not make the query a path. `*` and `#` search for the name as it
 stands. As in vim it is case-insensitive unless the query has a
-capital letter. In the prompt, `ctrl-u` clears it and `ctrl-w` deletes a word.
-A bare `/` then `enter` repeats the last search.
+capital letter. A bare `/` then `enter` repeats the last search.
+
+In the prompt, `up` and `down` go through the searches typed before, at `/`
+or `?`, as in vim: only those starting with what is already typed, and `down`
+past the newest brings that back. `ctrl-p` and `ctrl-n` go through all of
+them. The history lasts until the browser is closed.
+
+The line of `/`, `?` and the pickers can be edited:
+
+| Keys | |
+| --- | --- |
+| `left` `right`, `ctrl-b` `ctrl-f` | move by a character |
+| `alt-left` `alt-right`, `ctrl-left` `ctrl-right`, `alt-b` `alt-f` | move by a word, which ends at a space or a `.` |
+| `home` `end`, `ctrl-a` `ctrl-e` | move to the start, end (in a picker, `home` and `end` move in the list) |
+| `backspace` `delete`, `ctrl-h` `ctrl-d` | delete the character before, under the cursor |
+| `ctrl-w` `alt-backspace`, `alt-d` | delete the word before, after the cursor |
+| `ctrl-u` `ctrl-k` | delete to the start, to the end |
 
 The right-hand pane, on terminals at least 80 columns wide, shows the node's
 path, module, where it is instantiated and defined, and its parameters.

@@ -72,8 +72,8 @@ func TestSchematicPicker(t *testing.T) {
 	}
 	// Letters are typed, not taken as commands.
 	keys(m, "qj")
-	if m.picker == nil || m.picker.query != "qj" || m.picker.total != 0 {
-		t.Fatalf("query %q, %d found", m.picker.query, m.picker.total)
+	if m.picker == nil || m.picker.query.String() != "qj" || m.picker.total != 0 {
+		t.Fatalf("query %q, %d found", &m.picker.query, m.picker.total)
 	}
 	keys(m, "<backspace><backspace>limit")
 	choose(t, m, "port", "sch_top.limit")

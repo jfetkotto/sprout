@@ -28,6 +28,7 @@ const schematicHelp = [
   ]],
   ["Search", [
     ["/ ?", "search forward, backward"],
+    ["up down", "in /, past searches"],
     ["n N", "next, previous match"],
     ["+net -pin", "only, or without, a kind"],
     ["* #", "search for the selected module"],
