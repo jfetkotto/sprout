@@ -25,9 +25,9 @@ const helpSections = [
   ]],
   ["Search", [
     ["/ ?", "search (+net -pin filter)"],
-    ["n N", "next, previous match"],
+    ["up down", "in /, past searches"],
+    ["n N esc", "next, previous, clear"],
     ["* #", "same module, fwd, back"],
-    ["esc", "clear highlights"],
   ]],
   ["View", [
     ["i", "show or hide the info pane"],
@@ -109,7 +109,7 @@ const S = {
   pending: "",
   pendingCount: 0,
   searching: false,
-  input: "",
+  input: null, // the line of the / or ? prompt
   searchDir: 1,
   query: "",
   literal: false, // the query is a name, not a pattern
@@ -379,23 +379,26 @@ function matchPos() {
   return searchIndex(S.matches, cur) + 1;
 }
 
-function trimWord(s) {
-  let i = s.length;
-  while (i > 0 && s[i - 1] === " ") i--;
-  while (i > 0 && s[i - 1] !== " " && s[i - 1] !== ".") i--;
-  return s.slice(0, i);
-}
-
 // Keys.
 
 // keyName names a key as the terminal browser does: "j", "G", "ctrl+d",
 // "enter", "esc". It returns "" for a key the browser should keep.
 function keyName(e) {
-  if (e.metaKey || e.altKey) return "";
+  if (e.metaKey) return "";
+  if (e.altKey) {
+    // The browser keeps alt, but in a prompt it moves and deletes by words.
+    // e.code, because on a Mac option changes the letter typed.
+    if (e.ctrlKey || !(S.searching || P)) return "";
+    const word = {
+      ArrowLeft: "left", ArrowRight: "right", Backspace: "backspace",
+      KeyB: "b", KeyF: "f", KeyD: "d",
+    }[e.code];
+    return word ? "alt+" + word : "";
+  }
   const named = {
     ArrowDown: "down", ArrowUp: "up", ArrowLeft: "left", ArrowRight: "right",
     Enter: "enter", Escape: "esc", Backspace: "backspace", " ": "space",
-    PageDown: "pgdown", PageUp: "pgup", Home: "home", End: "end",
+    PageDown: "pgdown", PageUp: "pgup", Home: "home", End: "end", Delete: "delete",
     Tab: e.shiftKey ? "shift+tab" : "tab",
   };
   let k = named[e.key] || (e.key.length === 1 ? e.key : "");
@@ -408,10 +411,12 @@ function searchKey(e, k) {
   switch (k) {
     case "enter": {
       S.searching = false;
-      const q = S.input || S.query; // a bare "/" repeats the last search
+      const typed = lineText(S.input);
+      if (typed) addHistory(typed);
+      const q = typed || S.query; // a bare "/" repeats the last search
       if (!q) return;
       // A bare "/" repeats the last search as it was.
-      return setQuery(q, S.input ? false : S.literal).then(() => {
+      return setQuery(q, typed ? false : S.literal).then(() => {
         if (S.win === "schematic") return schRepeatSearch(S.searchDir, 1);
         return repeatSearch(S.searchDir, 1);
       });
@@ -419,18 +424,18 @@ function searchKey(e, k) {
     case "esc": case "ctrl+c": case "ctrl+[":
       S.searching = false;
       return;
-    case "backspace": case "ctrl+h":
-      if (!S.input) S.searching = false;
-      else S.input = [...S.input].slice(0, -1).join("");
-      return;
-    case "ctrl+u":
-      S.input = "";
-      return;
-    case "ctrl+w":
-      S.input = trimWord(S.input);
-      return;
+    case "up": return recallHistory(S.input, -1, true);
+    case "down": return recallHistory(S.input, 1, true);
+    case "ctrl+p": return recallHistory(S.input, -1, false);
+    case "ctrl+n": return recallHistory(S.input, 1, false);
   }
-  if (e.key.length === 1 && !e.ctrlKey) S.input += e.key;
+  if ((k === "backspace" || k === "ctrl+h") && !S.input.text.length) {
+    S.searching = false;
+    return;
+  }
+  const before = lineText(S.input);
+  editLine(S.input, e, k);
+  if (lineText(S.input) !== before) restHistory(); // a new line to recall from
 }
 
 // menuKey handles a key while a menu is open. Any key closes the menu, and
@@ -531,7 +536,8 @@ function key(e, k) {
 
 function startSearch(dir) {
   S.searching = true;
-  S.input = "";
+  S.input = newLine();
+  restHistory();
   S.searchDir = dir;
 }
 
@@ -763,10 +769,12 @@ function renderStatus() {
   const left = $("status-left"), right = $("status-right");
   left.className = "";
   if (S.searching) {
-    left.textContent = (S.searchDir < 0 ? "?" : "/") + S.input + "█";
     right.replaceChildren();
+    left.className = "prompt";
+    drawLine(left, S.searchDir < 0 ? "?" : "/", S.input);
     return;
   }
+  left.scrollLeft = 0;
   const cur = current(), sch = S.win === "schematic";
   if (S.msg) {
     left.textContent = S.msg;
@@ -878,7 +886,8 @@ document.addEventListener("keydown", (e) => {
 
 document.addEventListener("paste", (e) => {
   if (!S.searching) return;
-  S.input += (e.clipboardData.getData("text") || "").replace(/\s+/g, " ");
+  insertLine(S.input, (e.clipboardData.getData("text") || "").replace(/\s+/g, " "));
+  restHistory();
   e.preventDefault();
   render();
 });

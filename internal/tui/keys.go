@@ -351,7 +351,9 @@ func (m *Model) scrollView(delta int) {
 }
 
 func (m *Model) startSearch(dir int) {
-	m.searching, m.input, m.searchDir = true, "", dir
+	m.searching, m.searchDir = true, dir
+	m.input.set("")
+	m.searches.rest()
 }
 
 // searchKey handles a key while the search prompt is open.
@@ -359,8 +361,9 @@ func (m *Model) searchKey(k tea.KeyPressMsg) {
 	switch k.String() {
 	case "enter":
 		m.searching = false
-		q := m.input
+		q := m.input.String()
 		if q != "" {
+			m.searches.add(q)
 			m.literal = false
 		} else {
 			q = m.query // a bare "/" repeats the last search, as in vim
@@ -377,19 +380,23 @@ func (m *Model) searchKey(k tea.KeyPressMsg) {
 		m.repeatSearch(m.searchDir, 1)
 	case "esc", "ctrl+c", "ctrl+[":
 		m.searching = false
-	case "backspace", "ctrl+h":
-		if m.input == "" {
+	case "up":
+		m.searches.recall(&m.input, -1, true)
+	case "down":
+		m.searches.recall(&m.input, 1, true)
+	case "ctrl+p":
+		m.searches.recall(&m.input, -1, false)
+	case "ctrl+n":
+		m.searches.recall(&m.input, 1, false)
+	default:
+		if key := k.String(); (key == "backspace" || key == "ctrl+h") && len(m.input.text) == 0 {
 			m.searching = false
 			return
 		}
-		m.input = trimRune(m.input)
-	case "ctrl+u":
-		m.input = ""
-	case "ctrl+w":
-		m.input = trimWord(m.input)
-	default:
-		if k.Text != "" {
-			m.input += k.Text
+		before := m.input.String()
+		m.input.edit(k.String(), k.Text)
+		if m.input.String() != before {
+			m.searches.rest() // an edited line is a new one to recall from
 		}
 	}
 }
@@ -504,17 +511,4 @@ func (m *Model) matchPos() int {
 		return 0
 	}
 	return sort.SearchInts(m.matches, cur.Index) + 1
-}
-
-// trimWord drops the last word of s, as ctrl-w does in a prompt.
-func trimWord(s string) string {
-	r := []rune(s)
-	i := len(r)
-	for i > 0 && r[i-1] == ' ' {
-		i--
-	}
-	for i > 0 && r[i-1] != ' ' && r[i-1] != '.' {
-		i--
-	}
-	return string(r[:i])
 }

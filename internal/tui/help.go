@@ -34,9 +34,9 @@ var helpSections = []helpSection{
 	}},
 	{"Search", [][2]string{
 		{"/ ?", "search (+net -pin filter)"},
-		{"n N", "next, previous match"},
+		{"up down", "in /, past searches"},
+		{"n N esc", "next, previous, clear"},
 		{"* #", "same module, fwd, back"},
-		{"esc", "clear highlights"},
 	}},
 	{"View", [][2]string{
 		{"i", "show or hide the info pane"},
@@ -72,6 +72,7 @@ var schematicHelp = []helpSection{
 	}},
 	{"Search", [][2]string{
 		{"/ ?", "search forward, backward"},
+		{"up down", "in /, past searches"},
 		{"n N", "next, previous match"},
 		{"+net -pin", "only, or without, a kind"},
 		{"* #", "search for the selected module"},

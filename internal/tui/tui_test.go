@@ -55,6 +55,22 @@ func press(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyEscape}
 	case "backspace":
 		return tea.KeyPressMsg{Code: tea.KeyBackspace}
+	case "delete":
+		return tea.KeyPressMsg{Code: tea.KeyDelete}
+	case "up":
+		return tea.KeyPressMsg{Code: tea.KeyUp}
+	case "down":
+		return tea.KeyPressMsg{Code: tea.KeyDown}
+	case "left":
+		return tea.KeyPressMsg{Code: tea.KeyLeft}
+	case "right":
+		return tea.KeyPressMsg{Code: tea.KeyRight}
+	case "home":
+		return tea.KeyPressMsg{Code: tea.KeyHome}
+	case "end":
+		return tea.KeyPressMsg{Code: tea.KeyEnd}
+	case "alt+left":
+		return tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModAlt}
 	}
 	if c, ok := strings.CutPrefix(s, "ctrl+"); ok {
 		return tea.KeyPressMsg{Code: rune(c[0]), Mod: tea.ModCtrl}
@@ -212,8 +228,8 @@ func TestSearch(t *testing.T) {
 func TestSearchPrompt(t *testing.T) {
 	m := newModel(t)
 	keys(m, "/abc<backspace>")
-	if !m.searching || m.input != "ab" {
-		t.Fatalf("searching %v, input %q", m.searching, m.input)
+	if !m.searching || m.input.String() != "ab" {
+		t.Fatalf("searching %v, input %q", m.searching, &m.input)
 	}
 	keys(m, "<esc>")
 	if m.searching || m.query != "" {
@@ -224,8 +240,8 @@ func TestSearchPrompt(t *testing.T) {
 		t.Fatal("backspace on an empty prompt should cancel")
 	}
 	// q in the prompt is text, not quit.
-	if cmd := keys(m, "/q"); isQuit(cmd) || m.input != "q" {
-		t.Fatalf("q in the prompt quit, or input = %q", m.input)
+	if cmd := keys(m, "/q"); isQuit(cmd) || m.input.String() != "q" {
+		t.Fatalf("q in the prompt quit, or input = %q", &m.input)
 	}
 	keys(m, "<esc>")
 	// A bare / repeats the last search.

@@ -13,7 +13,8 @@ import (
 )
 
 // picker is the list space s and space S open, as Helix's pickers: type to
-// narrow it, move with the arrows, and enter goes to the item.
+// narrow it, move with the arrows, and enter goes to the item. Home and end
+// move in the list, so the query's ends are ctrl-a and ctrl-e.
 type picker struct {
 	// design is set for the whole design (space S); otherwise the picker is
 	// over one schematic: node's, or the gates of cloud in it.
@@ -22,7 +23,7 @@ type picker struct {
 	cloud  *hier.Cell
 	items  []hier.Item // of the one schematic
 
-	query string
+	query promptLine
 	// note says what the query's filters leave, or what is wrong with one.
 	note string
 	// found is the best of what the query matches, total how many do.
@@ -119,7 +120,7 @@ func (m *Model) rank() {
 	if p.design {
 		items = m.index.Items()
 	}
-	q, bad := hier.ParseQuery(p.query, m.exclude)
+	q, bad := hier.ParseQuery(p.query.String(), m.exclude)
 	p.note = q.Showing()
 	if bad != "" {
 		p.note = bad
@@ -133,7 +134,7 @@ func (m *Model) rank() {
 func (m *Model) pickerKey(k tea.KeyPressMsg) {
 	p := m.picker
 	page := max(m.pickerRows()-1, 1)
-	query := p.query
+	query := p.query.String()
 	switch k.String() {
 	case "esc", "ctrl+[":
 		m.picker = nil
@@ -156,18 +157,10 @@ func (m *Model) pickerKey(k tea.KeyPressMsg) {
 		p.sel = 0
 	case "end":
 		p.sel = max(len(p.found)-1, 0)
-	case "backspace", "ctrl+h":
-		if p.query != "" {
-			p.query = trimRune(p.query)
-		}
-	case "ctrl+u":
-		p.query = ""
-	case "ctrl+w":
-		p.query = trimWord(p.query)
 	default:
-		p.query += k.Text
+		p.query.edit(k.String(), k.Text)
 	}
-	if p.query != query {
+	if p.query.String() != query {
 		p.sel, p.top = 0, 0
 		m.rank()
 	}
@@ -278,7 +271,7 @@ func (m *Model) pickerBox() string {
 	if p.note != "" {
 		count = ansi.Truncate(p.note, max(w/2, 1), "…") + "  " + count
 	}
-	prompt := fit("> "+p.query+"█", max(w-ansi.StringWidth(count)-1, 1)) + " " + m.st.label.Render(count)
+	prompt := p.query.render(lipgloss.NewStyle(), "> ", max(w-ansi.StringWidth(count)-1, 1)) + " " + m.st.label.Render(count)
 	lines := []string{fit(prompt, w), m.st.border.Render(strings.Repeat("─", w))}
 
 	p.top = min(max(p.top, p.sel-rows+1), p.sel)

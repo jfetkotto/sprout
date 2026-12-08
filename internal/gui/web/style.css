@@ -53,6 +53,8 @@ body {
   background: var(--status-bg); color: var(--status-fg); padding: 0 1ch; overflow: hidden;
 }
 #status-left { overflow: hidden; text-overflow: ellipsis; }
+#status-left.prompt { flex: 1; text-overflow: clip; white-space: pre; }
+.cursor { background: var(--status-fg); color: var(--status-bg); }
 #status .error { color: var(--error); }
 #status .warning { color: var(--warning); }
 #status-right { flex: none; }
@@ -99,7 +101,7 @@ body {
   padding: 0.25em 2ch; width: 90vw;
 }
 #picker-prompt { display: flex; justify-content: space-between; white-space: pre; border-bottom: 1px solid var(--border); }
-#picker-query { overflow: hidden; }
+#picker-query { flex: 1; overflow: hidden; }
 #picker-count { color: var(--label); padding-left: 2ch; }
 #picker .item { display: flex; gap: 2ch; height: var(--row); white-space: pre; overflow: hidden; cursor: pointer; }
 #picker .kind { color: var(--label); flex: none; width: 9ch; }
