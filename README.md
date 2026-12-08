@@ -420,6 +420,11 @@ search:
 unknown key or a value that is not a colour is an error, so a typo is not
 silently ignored.
 
+## Terminals
+
+[docs/quirks](docs/quirks) records the oddities of terminals that sprout works
+around, such as older tmux.
+
 ## Layout
 
 | Package | Role |

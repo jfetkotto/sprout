@@ -3,6 +3,7 @@ package tui
 
 import (
 	"context"
+	"os"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -15,7 +16,7 @@ import (
 // Run loads the design and browses it until the user quits. It returns the
 // load error, if loading failed.
 func Run(opts design.Options, cfg config.Config) error {
-	final, err := tea.NewProgram(New(opts, cfg)).Run()
+	final, err := tea.NewProgram(New(opts, cfg), tea.WithOutput(compatTerminal{os.Stdout})).Run()
 	if err != nil {
 		return err
 	}
